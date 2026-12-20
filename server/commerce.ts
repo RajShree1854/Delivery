@@ -29,6 +29,7 @@ const menu: MealOption[] = [
     name: "Aloo Kathi Roll",
     restaurant: "Rolls Mania",
     price: 8900,
+    originalPrice: 9900,
     eta: 18,
     rating: 4.3,
     vegan: true,
@@ -38,8 +39,19 @@ const menu: MealOption[] = [
     name: "Veg Dum Biryani",
     restaurant: "Biryani Blues",
     price: 10900,
+    originalPrice: 12900,
     eta: 28,
     rating: 4.6,
+  },
+  {
+    id: "babycorn",
+    name: "Babycorn Chilli",
+    restaurant: "The Garden of Spice",
+    price: 13100,
+    originalPrice: 15100,
+    eta: 24,
+    rating: 4.5,
+    image: "/chole.webp",
   },
   {
     id: "rajma",
@@ -73,7 +85,7 @@ export const simulated: CommerceAdapter = {
   async searchMeals(location, preferences, budget) {
     if (!location.trim()) return []
     return menu
-      .map((item) => ({ ...item, veg: true, image: "/" + item.id + ".webp" }))
+      .map((item) => ({ ...item, veg: true, image: item.image ?? "/" + item.id + ".webp" }))
       .filter((item) => eligible(item, preferences, budget))
   },
 }

@@ -33,14 +33,14 @@ const noItems: MealOption[] = []
 export function useMeals(status: Status | undefined, profile: Profile, budget: number) {
   const [version, reload] = useState(0)
   const [result, setResult] = useState<{ key: string; items: MealOption[]; error?: string }>()
-  const { pack, diet, dislikes, target, buffer } = profile
+  const { pack, diet, dislikes, target, buffer, favoriteDishes, blocked } = profile
   const location = status?.mode === "LIVE" ? status.address?.id : profile.location
   const mode = status?.mode
   const body = JSON.stringify({
     mode,
     location,
     budget,
-    preferences: { pack, diet, dislikes, target, buffer },
+    preferences: { pack, diet, dislikes, target, buffer, favoriteDishes, blocked },
   })
   const key = body + version
   const active = !!mode && !!location && budget > 0

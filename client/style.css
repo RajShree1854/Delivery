@@ -641,14 +641,11 @@ button.connect:hover:not(:disabled) {
   transform: scale(1.035);
 }
 .eta,
-.pick .heart {
+.pick-actions {
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 5px;
-  background: #fff;
-  color: #28362e;
-  box-shadow: 0 1px 5px #0002;
+  gap: 6px;
 }
 .eta {
   bottom: 14px;
@@ -657,17 +654,51 @@ button.connect:hover:not(:disabled) {
   font-size: 12px;
   border-radius: 8px;
   font-weight: 700;
+  background: #fff;
+  color: #28362e;
+  box-shadow: 0 1px 5px #0002;
 }
-.pick .heart {
+.pick-actions {
   top: 14px;
   right: 14px;
+}
+.pick-actions .icon {
   width: 35px;
   height: 35px;
   background: #fffffff5;
+  color: #28362e;
+  box-shadow: 0 1px 5px #0002;
+}
+.pick-actions .icon:hover:not(:disabled) {
+  background: #fff;
 }
 .icon[aria-pressed="true"],
 .heart:hover:not(:disabled) {
   color: #e7582d;
+}
+.badge {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #edf6ed;
+  color: #22523a;
+}
+.badge.pinned {
+  background: #ffecd9;
+  color: #b74512;
+}
+.price-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.old-price {
+  font-size: 13px;
+  color: var(--muted);
 }
 .pick-body {
   padding: 18px 19px 20px;

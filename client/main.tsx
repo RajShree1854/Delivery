@@ -18,7 +18,7 @@ import "@fontsource-variable/dm-sans"
 import "@fontsource-variable/bricolage-grotesque"
 import "./style.css"
 import { money, type MealOption, type Status } from "../shared/model.js"
-import { campusTime, ledger, plan, type Occasion } from "../shared/planner.js"
+import { campusTime, clean, isPinned, ledger, plan, type Occasion } from "../shared/planner.js"
 import { api, message, useMeals } from "./api.js"
 import { usePlanner } from "./store.js"
 import { dayName, ErrorText, formatDate, mealTime, Modal, priority, Veg } from "./ui.js"
@@ -161,6 +161,15 @@ function App() {
             : "Removed from favourites.",
       undo: true,
     })
+  }
+  async function block(restaurant: string) {
+    if (!profile.blocked.some((b) => clean(b) === clean(restaurant))) {
+      await save({
+        type: "profile",
+        profile: { ...profile, blocked: [...profile.blocked, restaurant] },
+      })
+    }
+    notify({ text: "Blocked " + restaurant + ". Undo in Preferences." })
   }
   async function record(amount: number, orderId?: string) {
     if (!item || !selected || selected.slot !== slot)
@@ -362,9 +371,11 @@ function App() {
                             key={meal.id}
                             item={meal}
                             favorite={favorite}
+                            pinned={isPinned(meal, profile)}
                             buffer={buffer}
                             open={() => choose(meal, first)}
                             heart={() => void rate(meal, favorite ? 0 : 1).catch(fail)}
+                            block={() => void block(meal.restaurant).catch(fail)}
                           />
                         )
                       })}

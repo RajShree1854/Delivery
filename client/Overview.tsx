@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
+  Ban,
   Bell,
   CalendarDays,
   ChevronRight,
@@ -174,27 +175,40 @@ export function PackPicker({
 export function Pick({
   item,
   favorite,
+  pinned = false,
   buffer,
   open,
   heart,
+  block,
 }: {
   item: MealOption
   favorite: boolean
+  pinned?: boolean
   buffer: number
   open: () => void
   heart: () => void
+  block: () => void
 }) {
+  const discounted = item.originalPrice !== undefined && item.originalPrice > item.price
+  const pct = discounted
+    ? Math.max(1, Math.round(((item.originalPrice! - item.price) / item.originalPrice!) * 100))
+    : 0
+  const badge = pinned ? "Your favorite · " + pct + "% off" : discounted ? pct + "% off" : undefined
   return (
     <article className="panel pick">
       <button className="pick-main" onClick={open} aria-label={"View " + item.name}>
         <Photo item={item} />
         <div className="pick-body">
+          {badge && <span className={"badge" + (pinned ? " pinned" : "")}>{badge}</span>}
           <div className="between">
             <h3>
               <Veg item={item} />
               {item.name}
             </h3>
-            <strong>{money(item.price + buffer)}</strong>
+            <span className="price-group">
+              {discounted && <s className="old-price">{money(item.originalPrice! + buffer)}</s>}
+              <strong>{money(item.price + buffer)}</strong>
+            </span>
           </div>
           <div className="between muted">
             <span>{item.restaurant}</span>
@@ -207,14 +221,24 @@ export function Pick({
           </div>
         </div>
       </button>
-      <button
-        aria-pressed={favorite}
-        aria-label={(favorite ? "Unlike " : "Like ") + item.name}
-        className="icon heart"
-        onClick={heart}
-      >
-        <Heart size={19} fill={favorite ? "currentColor" : "none"} />
-      </button>
+      <div className="pick-actions">
+        <button
+          aria-label={"Block " + item.restaurant}
+          title={"Block " + item.restaurant}
+          className="icon"
+          onClick={block}
+        >
+          <Ban size={17} />
+        </button>
+        <button
+          aria-pressed={favorite}
+          aria-label={(favorite ? "Unlike " : "Like ") + item.name}
+          className="icon heart"
+          onClick={heart}
+        >
+          <Heart size={19} fill={favorite ? "currentColor" : "none"} />
+        </button>
+      </div>
     </article>
   )
 }

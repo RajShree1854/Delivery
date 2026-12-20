@@ -24,6 +24,7 @@ import {
   type CampusCollege,
   type CampusMenu,
   type CampusPublishResponse,
+  type FavoriteDish,
   type MessMeal,
   type Profile,
   type Status,
@@ -40,6 +41,22 @@ interface SettingsProps {
   reset: () => void
 }
 
+function parseFavorites(raw: string): FavoriteDish[] | undefined {
+  const lines = raw
+    .split(/\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const result: FavoriteDish[] = []
+  for (const line of lines) {
+    const match = /^(.*?)\s*(?:—|–|\||:|\s-\s)\s*(.+)$/.exec(line)
+    const restaurant = match?.[1]?.trim()
+    const dish = match?.[2]?.trim()
+    if (!restaurant || !dish) return undefined
+    result.push({ restaurant, dish })
+  }
+  return result
+}
+
 export function Preferences({ profile, save, close, reset }: SettingsProps) {
   const [error, setError] = useState("")
   const [confirm, setConfirm] = useState(false)
@@ -47,6 +64,9 @@ export function Preferences({ profile, save, close, reset }: SettingsProps) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const field = (name: string) => String(form.get(name) ?? "")
+    const favoriteDishes = parseFavorites(field("favoriteDishes"))
+    if (!favoriteDishes)
+      return setError("Enter each favorite dish as Restaurant — Dish, one per line.")
     const parsed = profileSchema.safeParse({
       ...Object.fromEntries(form),
       pack: profile.pack,
@@ -55,6 +75,8 @@ export function Preferences({ profile, save, close, reset }: SettingsProps) {
       buffer: paise(field("buffer")),
       target: paise(field("target") || "0"),
       dislikes: splitDishes(field("dislikes")),
+      favoriteDishes,
+      blocked: splitDishes(field("blocked")),
     })
     if (!parsed.success)
       return setError(
@@ -122,6 +144,22 @@ export function Preferences({ profile, save, close, reset }: SettingsProps) {
           Disliked dishes
           <textarea name="dislikes" rows={2} defaultValue={profile.dislikes.join(", ")} />
           <small>Separate each dish with a comma.</small>
+        </label>
+        <label>
+          Favorite dishes
+          <textarea
+            name="favoriteDishes"
+            rows={2}
+            defaultValue={profile.favoriteDishes
+              .map((f) => f.restaurant + " — " + f.dish)
+              .join("\n")}
+          />
+          <small>One per line: The Garden of Spice — Babycorn Chilli</small>
+        </label>
+        <label>
+          Blocked restaurants
+          <textarea name="blocked" rows={2} defaultValue={profile.blocked.join(", ")} />
+          <small>Separate each restaurant with a comma.</small>
         </label>
         <ErrorText text={error} />
         <button className="primary">Save preferences</button>

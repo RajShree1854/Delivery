@@ -51,24 +51,57 @@ export function sampleMenu(): MessMeal[] {
     })),
   )
 }
-const clean = (s: string) =>
+export const clean = (s: string) =>
   s
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\d]+/gu, " ")
     .trim()
+export const matchesEither = (a: string, b: string) => {
+  const ca = clean(a)
+  const cb = clean(b)
+  return !!ca && !!cb && (ca.includes(cb) || cb.includes(ca))
+}
 const contains = (s: string, word: string) =>
   !!clean(word) && (" " + clean(s) + " ").includes(" " + clean(word) + " ")
 const meat =
   /\b(chicken|meat|mutton|non veg|fish|prawn|egg[s]?|pork|beef|lamb|keema|seafood|omelette)\b/
 const dairy = /\b(paneer|ghee|cream|malai|raita|milk|lassi|curd|yogh?urt|cheese|butter)\b/
+const dessert =
+  /\b(cake|pastry|brownie|ice cream|icecream|gulab jamun|rasgulla|rasmalai|halwa|kheer|jalebi|dessert|sundae|mousse|cheesecake|donut|doughnut|cookie|cookies|sweet|mithai|kulfi)\b/
+const bread =
+  /^(roti|chapati|chapathi|phulka|naan|kulcha|paratha|parotta|parotha|bhakri|roomali|rumali|bhatura|poori|puri|pav)$/
+const breadModifier =
+  /^(plain|tawa|tava|tandoori|butter|ghee|garlic|cheese|crispy|soft|atta|wheat|whole|multi|multigrain|missi|makki|bajra|jowar|lachha|laccha|malabar|kerala|flaky|layered|triangle|square|ajwain|jeera|desi|oil|extra|single|pc|pcs|piece|pieces|pack|of|set|\d+)$/
+const isBreadOnly = (name: string) => {
+  const words = name.split(" ").filter(Boolean)
+  return (
+    words.some((w) => bread.test(w)) && words.every((w) => bread.test(w) || breadModifier.test(w))
+  )
+}
 export const protein = (s: string) =>
   /\b(rajma|chana|chole|paneer|soya|tofu|chicken|dal|egg[s]?|fish|lentils|chickpeas)\b/.test(
     clean(s),
   )
 
+export function isFavoriteDish(item: MealOption, p: Preferences) {
+  return p.favoriteDishes.some(
+    (f) => matchesEither(item.restaurant, f.restaurant) && matchesEither(item.name, f.dish),
+  )
+}
+
+export function isPinned(item: MealOption, p: Preferences) {
+  return (
+    isFavoriteDish(item, p) && item.originalPrice !== undefined && item.originalPrice > item.price
+  )
+}
+
 export function eligible(item: MealOption, p: Preferences, budget: number) {
   const name = clean(item.name)
+  const restaurant = clean(item.restaurant)
+  if (dessert.test(name) || isBreadOnly(name)) return false
+  if (item.distance !== undefined && item.distance > 7) return false
+  if (p.blocked.some((b) => clean(b) === restaurant)) return false
   if (p.diet !== "No restriction" && (item.veg !== true || meat.test(name))) return false
   if (p.diet === "Vegan" && (!item.vegan || dairy.test(name))) return false
   return (
@@ -90,14 +123,14 @@ export function rank(
       (meal === "Breakfast" || meal === "Snacks") &&
       /\b(dosa|poha|sandwich|roll|idli|upma|paratha|toast)\b/.test(clean(item.name))
     return (
+      (isPinned(item, p) ? 10000 : 0) +
       (ratings.get(item.id) ?? 0) * 500 +
       (p.target && total > p.target ? -200 : 0) +
       (light ? 20 : 0) +
       (protein(item.name) && p.pack === "High-Protein" ? 100 : 0) +
       (item.rating ?? 3) * 10 -
       (item.eta ?? 45) * (fast ? 3 : 0.2) -
-      total / 1000 -
-      (item.distance ?? 0)
+      total / 1000
     )
   }
   return options
@@ -201,7 +234,8 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
           .get(occurrence.meal)!
           .filter((item) => item.price + profile.buffer <= remaining - planned)
         if (!fits.length) continue
-        const pick = fits[funded % Math.min(3, fits.length)]!
+        const top = fits[0]!
+        const pick = isPinned(top, profile) ? top : fits[funded % Math.min(3, fits.length)]!
         occurrence.pick = pick
         planned += pick.price + profile.buffer
         funded++

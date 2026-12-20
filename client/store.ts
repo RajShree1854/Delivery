@@ -18,13 +18,15 @@ function initial(): PlannerData {
     profile: {
       name: "Aarav",
       location: "Hostel Block A",
-      diet: "Vegetarian",
+      diet: "No restriction",
       dislikes: ["Lauki Kofta", "Karela", "Khichdi", "Upma"],
       budget: 250000,
-      prior: 85000,
+      prior: 35000,
       target: 15000,
       buffer: 2000,
       pack: "Balanced",
+      favoriteDishes: [],
+      blocked: [],
     },
     menu: sampleMenu(),
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { campusTime, conflict, eligible, plan, rank } from "../shared/planner.js"
+import { campusTime, conflict, eligible, isPinned, plan, rank } from "../shared/planner.js"
 import { days, paise, type MealOption, type PlannerData } from "../shared/model.js"
 import { parseMenu } from "../server/vision.js"
 
@@ -18,6 +18,8 @@ const data: PlannerData = {
     pack: "Balanced",
     target: 15000,
     dislikes: ["Lauki", "Paneer Masala"],
+    favoriteDishes: [],
+    blocked: [],
   },
   menu: days.map((day) => ({ day, meal: "Lunch", dishes: ["Lauki", "Dal"], needs_review: false })),
 }
@@ -116,5 +118,54 @@ test("Gemini output requires valid unique meals and flags empty cells", () => {
   assert.equal(
     parseMenu(response([data.menu[0], { ...data.menu[1], dishes: [] }]))[1]?.needs_review,
     true,
+  )
+})
+test("desserts, standalone breads and blocked restaurants are excluded; discounted favorites pin within budget", () => {
+  assert(
+    !eligible(
+      { ...meal, name: "Chocolate Cake" },
+      { ...data.profile, diet: "No restriction" },
+      99999,
+    ),
+  )
+  assert(!eligible({ ...meal, name: "Gulab Jamun" }, data.profile, 99999))
+  assert(!eligible({ ...meal, name: "Plain Paratha" }, data.profile, 99999))
+  assert(!eligible({ ...meal, name: "Tava Roti" }, data.profile, 99999))
+  assert(!eligible({ ...meal, name: "Butter Garlic Naan (2 Pcs)" }, data.profile, 99999))
+  assert(eligible({ ...meal, name: "Aloo Paratha" }, data.profile, 99999))
+  assert(eligible({ ...meal, name: "Dal Fry with 2 Tawa Roti" }, data.profile, 99999))
+  assert(eligible({ ...meal, distance: 7 }, data.profile, 99999))
+  assert(!eligible({ ...meal, distance: 7.1 }, data.profile, 99999))
+  assert(!eligible(meal, { ...data.profile, blocked: ["cafe"] }, 99999))
+  const cheap: MealOption = {
+    id: "cheap",
+    name: "Dal Rice",
+    restaurant: "Bistro",
+    price: 12000,
+    veg: true,
+    rating: 4.8,
+  }
+  const fav: MealOption = {
+    id: "fav",
+    name: "Babycorn Chilli",
+    restaurant: "The Garden of Spice",
+    price: 13100,
+    originalPrice: 15100,
+    veg: true,
+    rating: 4.2,
+  }
+  const prefs = {
+    ...data.profile,
+    target: 12500,
+    favoriteDishes: [{ restaurant: "The Garden of Spice", dish: "Babycorn Chilli" }],
+  }
+  assert.equal(isPinned(fav, prefs), true)
+  assert.equal(rank([cheap, fav], prefs, 50000, new Map())[0]?.id, "fav")
+  const nonDiscounted = { ...fav, originalPrice: undefined }
+  assert.equal(isPinned(nonDiscounted, prefs), false)
+  assert.equal(rank([cheap, nonDiscounted], prefs, 50000, new Map())[0]?.id, "cheap")
+  assert.deepEqual(
+    rank([cheap, fav], prefs, 13500, new Map()).map((m) => m.id),
+    ["cheap"],
   )
 })

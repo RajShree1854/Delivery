@@ -9,7 +9,7 @@ import {
   type MealOption,
   type Preferences,
 } from "../shared/model.js"
-import { eligible } from "../shared/planner.js"
+import { clean, eligible, matchesEither } from "../shared/planner.js"
 import { checkout, type Basket } from "./checkout.js"
 import type { FoodAdapter } from "./commerce.js"
 import type { Call } from "./mcp.js"
@@ -116,10 +116,22 @@ export class SwiggyFood implements FoodAdapter {
             ? "veg meals"
             : "meals"
     const result = restaurants.parse(await this.call("search_restaurants", { addressId, query }))
-    const open = result.restaurants
-      .filter((r) => r.availabilityStatus === "OPEN" && r.id)
-      .sort((a, b) => (a.distanceKm ?? 10) - (b.distanceKm ?? 10))
-      .slice(0, 4)
+    const isBlocked = (name: string) => p.blocked.some((b) => clean(b) === clean(name))
+    const isFavRestaurant = (name: string) =>
+      p.favoriteDishes.some((f) => matchesEither(name, f.restaurant))
+    const candidates = result.restaurants
+      .filter(
+        (r) =>
+          r.availabilityStatus === "OPEN" &&
+          r.id &&
+          !isBlocked(r.name) &&
+          (r.distanceKm === undefined || r.distanceKm <= 7),
+      )
+      .sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0))
+    const open = [
+      ...candidates.filter((r) => isFavRestaurant(r.name)),
+      ...candidates.filter((r) => !isFavRestaurant(r.name)),
+    ].slice(0, 4)
     const groups = await Promise.allSettled(
       open.map(async (r) => {
         const result = menu.parse(

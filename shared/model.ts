@@ -52,12 +52,18 @@ export const campusPublishSchema = z.object({
 export const campusMenuSchema = campusPublishSchema.extend({
   uploadedAt: z.int().nonnegative(),
 })
+export const favoriteDishSchema = z.object({
+  restaurant: shortText,
+  dish: shortText,
+})
 const preferences = z.object({
   diet: z.enum(diets),
   dislikes: z.array(shortText).max(40),
   target: amount,
   buffer: amount,
   pack: z.enum(packs),
+  favoriteDishes: z.array(favoriteDishSchema).max(20).default([]),
+  blocked: z.array(shortText).max(40).default([]),
 })
 export const profileSchema = preferences.extend({
   name: shortText,
@@ -110,6 +116,7 @@ export const dataSchema = z.object({
   revision: z.int().nonnegative(),
 })
 export type MessMeal = z.infer<typeof messSchema>
+export type FavoriteDish = z.infer<typeof favoriteDishSchema>
 export type CampusPublish = z.infer<typeof campusPublishSchema>
 export type CampusMenu = z.infer<typeof campusMenuSchema>
 export type Profile = z.infer<typeof profileSchema>
@@ -123,6 +130,7 @@ export interface MealOption {
   name: string
   restaurant: string
   price: number
+  originalPrice?: number
   veg?: boolean
   vegan?: boolean
   eta?: number
