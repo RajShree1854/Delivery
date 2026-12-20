@@ -402,10 +402,11 @@ function App() {
         {page === "Mess menu" && (
           <Timetable
             menu={data.menu}
+            uploader={profile.name}
             save={save}
-            done={() => {
+            done={(text) => {
               go("Overview")
-              notify({ text: "Weekly menu saved. Your meal plan is ready." })
+              notify({ text: text ?? "Weekly menu saved. Your meal plan is ready." })
             }}
             vision={!!status?.vision}
           />

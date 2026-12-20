@@ -6,17 +6,24 @@ import {
   ImageUp,
   LoaderCircle,
   MapPin,
+  RefreshCw,
   RotateCcw,
   Upload,
+  Users,
 } from "lucide-react"
 import {
   days,
   diets,
   imageLimit,
   meals,
+  money,
   paise,
   profileSchema,
+  uploaderReward,
   type Address,
+  type CampusCollege,
+  type CampusMenu,
+  type CampusPublishResponse,
   type MessMeal,
   type Profile,
   type Status,
@@ -198,6 +205,42 @@ export function Addresses({ close, change }: { close: () => void; change: (s: St
   )
 }
 
+const campusStorageKey = "mess-sync.campus"
+const otherOption = "__other__"
+
+function loadCampusSelection(): { college: string; hostel: string } | undefined {
+  try {
+    const raw = localStorage.getItem(campusStorageKey)
+    if (!raw) return
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== "object" || parsed === null) return
+    const record = parsed as Record<string, unknown>
+    if (typeof record.college !== "string" || typeof record.hostel !== "string") return
+    const college = record.college.trim()
+    const hostel = record.hostel.trim()
+    if (!college || !hostel) return
+    return { college, hostel }
+  } catch {
+    return
+  }
+}
+
+function saveCampusSelection(college: string, hostel: string) {
+  try {
+    localStorage.setItem(campusStorageKey, JSON.stringify({ college, hostel }))
+  } catch {}
+}
+
+function relativeTime(ms: number) {
+  const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  if (diff < 60) return "just now"
+  const mins = Math.floor(diff / 60)
+  if (mins < 60) return mins + " min ago"
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return hrs + " hr ago"
+  return Math.floor(hrs / 24) + " d ago"
+}
+
 const toRows = (entries: MessMeal[]) =>
   days.flatMap((day) =>
     meals.map((meal) => {
@@ -213,13 +256,15 @@ const toRows = (entries: MessMeal[]) =>
 
 export function Timetable({
   menu,
+  uploader,
   save,
   done,
   vision,
 }: {
   menu: MessMeal[]
+  uploader: string
   save: Save
-  done: () => void
+  done: (notice?: string) => void
   vision: boolean
 }) {
   const [rows, setRows] = useState(() => toRows(menu))
@@ -227,14 +272,108 @@ export function Timetable({
   const [error, setError] = useState("")
   const [extracted, setExtracted] = useState(false)
   const [preview, setPreview] = useState("")
+  const [colleges, setColleges] = useState<CampusCollege[]>([])
+  const [campusLoading, setCampusLoading] = useState(true)
+  const [collegeMode, setCollegeMode] = useState("")
+  const [hostelMode, setHostelMode] = useState("")
+  const [customCollege, setCustomCollege] = useState("")
+  const [customHostel, setCustomHostel] = useState("")
+  const [share, setShare] = useState(true)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [syncError, setSyncError] = useState("")
+  const [syncedMeta, setSyncedMeta] = useState<{
+    hostel: string
+    uploadedBy: string
+    uploadedAt: number
+  }>()
   const controller = useRef<AbortController | null>(null)
-  useEffect(() => () => controller.current?.abort(), [])
+  const syncController = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    const abort = new AbortController()
+    api<{ colleges: CampusCollege[] }>("campus", undefined, abort.signal)
+      .then((data) => {
+        if (abort.signal.aborted) return
+        setColleges(data.colleges)
+        const saved = loadCampusSelection()
+        if (!saved) return
+        const foundCollege = data.colleges.find((c) => c.college === saved.college)
+        if (foundCollege) {
+          setCollegeMode(foundCollege.college)
+          const foundHostel = foundCollege.hostels.find((h) => h.hostel === saved.hostel)
+          if (foundHostel) {
+            setHostelMode(foundHostel.hostel)
+          } else {
+            setHostelMode(otherOption)
+            setCustomHostel(saved.hostel)
+          }
+        } else {
+          setCollegeMode(otherOption)
+          setCustomCollege(saved.college)
+          setCustomHostel(saved.hostel)
+        }
+      })
+      .catch((err) => {
+        if (!abort.signal.aborted) setSyncError(message(err))
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setCampusLoading(false)
+      })
+    return () => {
+      abort.abort()
+      controller.current?.abort()
+      syncController.current?.abort()
+    }
+  }, [])
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview)
     },
     [preview],
   )
+
+  const selectedCollege = colleges.find((c) => c.college === collegeMode)
+  const activeCollege = collegeMode === otherOption ? customCollege.trim() : collegeMode
+  const activeHostel =
+    collegeMode === otherOption || hostelMode === otherOption ? customHostel.trim() : hostelMode
+  const selectedHostel =
+    collegeMode !== otherOption && hostelMode !== otherOption
+      ? selectedCollege?.hostels.find((h) => h.hostel === hostelMode)
+      : undefined
+  const canShare = !!activeCollege && !!activeHostel
+
+  useEffect(() => {
+    if (canShare) saveCampusSelection(activeCollege, activeHostel)
+  }, [canShare, activeCollege, activeHostel])
+
+  async function syncHostelMenu(college: string, hostel: string) {
+    syncController.current?.abort()
+    const nextController = new AbortController()
+    syncController.current = nextController
+    setSyncBusy(true)
+    setSyncError("")
+    setSyncedMeta(undefined)
+    try {
+      const data = await api<CampusMenu>(
+        "campus/menu?" + new URLSearchParams({ college, hostel }).toString(),
+        undefined,
+        nextController.signal,
+      )
+      if (nextController.signal.aborted) return
+      setRows(toRows(data.menu))
+      setExtracted(false)
+      setError("")
+      setSyncedMeta({
+        hostel: data.hostel,
+        uploadedBy: data.uploadedBy,
+        uploadedAt: data.uploadedAt,
+      })
+    } catch (err) {
+      if (!nextController.signal.aborted) setSyncError(message(err))
+    } finally {
+      if (!nextController.signal.aborted) setSyncBusy(false)
+    }
+  }
 
   async function upload(file: File) {
     setError("")
@@ -268,14 +407,43 @@ export function Timetable({
     }))
     if (next.some((row) => row.needs_review))
       return setError("Check all highlighted entries and mark them reviewed.")
-    if (!next.some((row) => row.dishes.length))
-      return setError("Enter at least one meal to build a plan.")
+    const filtered = next.filter((r) => r.dishes.length)
+    if (!filtered.length) return setError("Enter at least one meal to build a plan.")
+    setBusy(true)
+    setError("")
     try {
-      await save({ type: "menu", menu: next.filter((r) => r.dishes.length) })
-      done()
+      await save({ type: "menu", menu: filtered })
     } catch (err) {
       setError(message(err))
+      setBusy(false)
+      return
     }
+    if (canShare && share) {
+      try {
+        const res = await api<CampusPublishResponse>("campus/menu", {
+          college: activeCollege,
+          hostel: activeHostel,
+          menu: filtered,
+          uploadedBy: uploader,
+        })
+        done(
+          res.reward
+            ? "You're the first uploader this month for " +
+                activeHostel +
+                "! " +
+                money(res.reward.amount) +
+                " Swiggy Money added (demo, pending verification)."
+            : undefined,
+        )
+      } catch (err) {
+        setError("Saved locally, but sharing failed: " + message(err))
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    setBusy(false)
+    done()
   }
 
   const flagged = rows.filter((r) => r.review).length
@@ -286,10 +454,155 @@ export function Timetable({
           <h1>Mess menu</h1>
           <p>Review your weekly timetable. Separate dishes with commas.</p>
         </div>
-        <button className="primary" disabled={busy || !!flagged} onClick={commit}>
-          <Check size={18} />
-          Save &amp; plan
-        </button>
+        <div className="row wrap">
+          {canShare && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={share}
+                disabled={busy}
+                onChange={(e) => setShare(e.target.checked)}
+              />
+              Share this timetable with {activeHostel}
+            </label>
+          )}
+          <button className="primary" disabled={busy || !!flagged} onClick={commit}>
+            <Check size={18} />
+            Save &amp; plan
+          </button>
+        </div>
+      </div>
+      <div className="panel sync stack">
+        <div className="between wrap">
+          <div className="row">
+            <span className="round">
+              <Users />
+            </span>
+            <div>
+              <h3>Sync from your hostel</h3>
+              <p>
+                Pick your hostel to auto-fill a shared menu, or share yours for{" "}
+                {money(uploaderReward)}.
+              </p>
+            </div>
+          </div>
+          {selectedHostel?.hasMenu && (
+            <button
+              type="button"
+              disabled={busy || syncBusy}
+              onClick={() => void syncHostelMenu(activeCollege, activeHostel)}
+            >
+              <RefreshCw size={16} className={syncBusy ? "spin" : undefined} />
+              Sync menu
+            </button>
+          )}
+        </div>
+        <div className="fields">
+          <label>
+            College
+            <select
+              disabled={campusLoading || busy}
+              value={collegeMode}
+              onChange={(e) => {
+                const next = e.target.value
+                syncController.current?.abort()
+                setSyncBusy(false)
+                setCollegeMode(next)
+                setHostelMode("")
+                setCustomCollege("")
+                setCustomHostel("")
+                setSyncedMeta(undefined)
+                setSyncError("")
+                setShare(true)
+              }}
+            >
+              <option value="">{campusLoading ? "Loading colleges…" : "Select college"}</option>
+              {colleges.map((c) => (
+                <option key={c.college} value={c.college}>
+                  {c.college}
+                </option>
+              ))}
+              <option value={otherOption}>Other…</option>
+            </select>
+          </label>
+          {collegeMode !== otherOption && (
+            <label>
+              Hostel
+              <select
+                disabled={!collegeMode || busy}
+                value={hostelMode}
+                onChange={(e) => {
+                  const next = e.target.value
+                  syncController.current?.abort()
+                  setSyncBusy(false)
+                  setHostelMode(next)
+                  setCustomHostel("")
+                  setSyncedMeta(undefined)
+                  setSyncError("")
+                  setShare(true)
+                  if (next && next !== otherOption) {
+                    const info = selectedCollege?.hostels.find((h) => h.hostel === next)
+                    if (info?.hasMenu) void syncHostelMenu(collegeMode, next)
+                  }
+                }}
+              >
+                <option value="">Select hostel</option>
+                {selectedCollege?.hostels.map((h) => (
+                  <option key={h.hostel} value={h.hostel}>
+                    {h.hostel}
+                    {h.hasMenu ? " (shared)" : ""}
+                  </option>
+                ))}
+                <option value={otherOption}>Other…</option>
+              </select>
+            </label>
+          )}
+        </div>
+        {(collegeMode === otherOption || hostelMode === otherOption) && (
+          <div className="fields">
+            {collegeMode === otherOption && (
+              <label>
+                College name
+                <input
+                  value={customCollege}
+                  maxLength={120}
+                  placeholder="Enter college name"
+                  disabled={busy}
+                  onChange={(e) => {
+                    setCustomCollege(e.target.value)
+                    setSyncedMeta(undefined)
+                    setShare(true)
+                  }}
+                />
+              </label>
+            )}
+            <label>
+              Hostel name
+              <input
+                value={customHostel}
+                maxLength={120}
+                placeholder="Enter hostel name"
+                disabled={busy}
+                onChange={(e) => {
+                  setCustomHostel(e.target.value)
+                  setSyncedMeta(undefined)
+                  setShare(true)
+                }}
+              />
+            </label>
+          </div>
+        )}
+        {syncBusy && <p role="status">Syncing menu…</p>}
+        {syncedMeta && (
+          <p role="status" className="notice">
+            Synced from {syncedMeta.hostel} · shared by {syncedMeta.uploadedBy} ·{" "}
+            {relativeTime(syncedMeta.uploadedAt)}
+          </p>
+        )}
+        {!syncBusy && !syncedMeta && canShare && !selectedHostel?.hasMenu && (
+          <p>No menu yet. Be the first to upload and earn {money(uploaderReward)} Swiggy Money.</p>
+        )}
+        <ErrorText text={syncError} />
       </div>
       <div className="upload between">
         <div className="row">

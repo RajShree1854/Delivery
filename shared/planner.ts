@@ -30,6 +30,27 @@ export const splitDishes = (s: string) =>
     .split(/[,;\n]/)
     .map((d) => d.trim())
     .filter(Boolean)
+
+const sampleDishes = [
+  ["Poha, Tea", "Rajma, Jeera Rice, Salad", "Samosa", "Karela Fry, Dal, Roti"],
+  ["Idli, Sambar", "Lauki Kofta, Rice, Roti", "Fruit", "Paneer Masala, Roti"],
+  ["Upma, Chutney", "Chole, Rice, Raita", "Tea, Biscuits", "Khichdi, Curd, Papad"],
+  ["Aloo Paratha", "Karela Fry, Dal Tadka, Rice", "Bhel", "Veg Pulao, Raita"],
+  ["Dosa, Chutney", "Lauki Kofta, Dal Tadka, Roti", "Sandwich", "Aloo Gobi, Dal, Rice"],
+  ["Upma, Chutney", "Bhindi, Roti, Dal", "Pav Bhaji", "Khichdi, Curd, Pickle"],
+  ["Bread, Jam", "Veg Biryani, Raita", "Pakora", "Lauki Kofta, Roti, Rice"],
+] as const
+
+export function sampleMenu(): MessMeal[] {
+  return days.flatMap((day, i) =>
+    meals.map((meal, j) => ({
+      day,
+      meal,
+      dishes: splitDishes(sampleDishes[i]![j]!),
+      needs_review: false,
+    })),
+  )
+}
 const clean = (s: string) =>
   s
     .normalize("NFKC")

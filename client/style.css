@@ -1004,6 +1004,9 @@ label.check {
   background: #fff0df;
   border-color: #ffdcc1;
 }
+.sync {
+  padding: 24px;
+}
 .upload p {
   margin: 5px 0;
 }
@@ -1548,6 +1551,7 @@ summary {
   }
   .activity,
   .upload,
+  .sync,
   .grid-menu {
     padding: 16px;
   }

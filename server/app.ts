@@ -4,6 +4,7 @@ import rateLimit from "@fastify/rate-limit"
 import Fastify, { type FastifyRequest } from "fastify"
 import { z } from "zod"
 import {
+  campusPublishSchema,
   cartSchema,
   imageLimit,
   searchSchema,
@@ -12,6 +13,7 @@ import {
   type Status,
 } from "../shared/model.js"
 import { Access, authorize, exchange, randomId } from "./auth.js"
+import { CampusStore } from "./campus.js"
 import { Basket } from "./checkout.js"
 import { simulated } from "./commerce.js"
 import { Problem, reconnect } from "./errors.js"
@@ -52,6 +54,7 @@ export async function createApp(url = origin) {
   const cookie = { httpOnly: true, sameSite: "lax", path: "/", secure } as const
   const pending = new Map<string, { verifier: string; state: string; expires: number }>()
   const sessions = new Map<string, Session>()
+  const campus = new CampusStore()
   const cleanup = setInterval(() => {
     const now = Date.now()
     for (const [key, s] of pending) if (s.expires <= now) pending.delete(key)
@@ -86,14 +89,12 @@ export async function createApp(url = origin) {
       return reply.code(400).send({ error: "Check the values and try again." })
     const status = error instanceof Error && "statusCode" in error ? Number(error.statusCode) : 0
     if (status >= 400 && status < 500)
-      return reply
-        .code(status)
-        .send({
-          error:
-            status === 429
-              ? "Too many requests. Please wait a minute."
-              : "Invalid request or file size.",
-        })
+      return reply.code(status).send({
+        error:
+          status === 429
+            ? "Too many requests. Please wait a minute."
+            : "Invalid request or file size.",
+      })
     return reply.code(502).send({ error: "The service is unavailable. Please try again." })
   })
   app.addHook("onRequest", async (req, reply) => {
@@ -238,5 +239,14 @@ export async function createApp(url = origin) {
       return { menu: await extract(req.body) }
     },
   )
+  app.get("/api/campus", async () => campus.list())
+  app.get("/api/campus/menu", async (req) => {
+    const { college, hostel } = z.object({ college: shortText, hostel: shortText }).parse(req.query)
+    return campus.get(college, hostel)
+  })
+  app.post("/api/campus/menu", async (req) => {
+    const payload = campusPublishSchema.parse(req.body)
+    return campus.publish(payload)
+  })
   return app
 }

@@ -78,7 +78,7 @@ export async function extract(bytes: Buffer) {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(50000),
       headers: {
         "Content-Type": "application/json",
         "x-goog-api-key": key,
@@ -98,7 +98,8 @@ export async function extract(bytes: Buffer) {
       }),
     })
     if (!response.ok) {
-      await response.body?.cancel()
+      const detail = await response.text().catch(() => "")
+      console.error("Gemini vision HTTP error:", response.status, detail.slice(0, 500))
       throw new Problem(
         502,
         "Gemini could not process this photo. Check your API configuration or try again later.",
@@ -107,6 +108,14 @@ export async function extract(bytes: Buffer) {
     return parseMenu(await response.json())
   } catch (error) {
     if (error instanceof Problem) throw error
+    if (error instanceof Error && error.name === "TimeoutError") {
+      console.error("Gemini vision timeout after 50s")
+      throw new Problem(
+        504,
+        "Gemini took too long to read this photo. Try again or enter meals manually.",
+      )
+    }
+    console.error("Gemini vision error:", error)
     throw new Problem(
       422,
       "Couldn’t read the weekly menu. Try a sharper picture or enter meals manually.",

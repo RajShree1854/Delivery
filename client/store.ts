@@ -1,25 +1,14 @@
 import { useEffect, useState } from "react"
 import {
   dataSchema,
-  days,
-  meals,
   type PlannerData,
   type Action,
   type Profile,
   type MessMeal,
 } from "../shared/model.js"
-import { campusTime, ledger, splitDishes } from "../shared/planner.js"
+import { campusTime, ledger, sampleMenu } from "../shared/planner.js"
 
 const key = "mess-sync.v1"
-const sample = [
-  ["Poha, Tea", "Rajma, Jeera Rice, Salad", "Samosa", "Karela Fry, Dal, Roti"],
-  ["Idli, Sambar", "Lauki Kofta, Rice, Roti", "Fruit", "Paneer Masala, Roti"],
-  ["Upma, Chutney", "Chole, Rice, Raita", "Tea, Biscuits", "Khichdi, Curd, Papad"],
-  ["Aloo Paratha", "Karela Fry, Dal Tadka, Rice", "Bhel", "Veg Pulao, Raita"],
-  ["Dosa, Chutney", "Lauki Kofta, Dal Tadka, Roti", "Sandwich", "Aloo Gobi, Dal, Rice"],
-  ["Upma, Chutney", "Bhindi, Roti, Dal", "Pav Bhaji", "Khichdi, Curd, Pickle"],
-  ["Bread, Jam", "Veg Biryani, Raita", "Pakora", "Lauki Kofta, Roti, Rice"],
-]
 const month = () => campusTime(new Date()).date.slice(0, 7)
 function initial(): PlannerData {
   return {
@@ -37,14 +26,7 @@ function initial(): PlannerData {
       buffer: 2000,
       pack: "Balanced",
     },
-    menu: days.flatMap((day, i) =>
-      meals.map((meal, j) => ({
-        day,
-        meal,
-        dishes: splitDishes(sample[i]![j]!),
-        needs_review: false,
-      })),
-    ),
+    menu: sampleMenu(),
   }
 }
 

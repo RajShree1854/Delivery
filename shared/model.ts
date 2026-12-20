@@ -14,6 +14,7 @@ export const hours = { Breakfast: 8, Lunch: 13, Snacks: 17, Dinner: 20 }
 export const packs = ["Balanced", "Exam Week", "High-Protein"] as const
 export const diets = ["Vegetarian", "Vegan", "No restriction"] as const
 export const cartLimit = 100000
+export const uploaderReward = 5000
 const maxAmount = 100000000
 export const imageLimit = 8 * 1024 * 1024
 const amount = z.int().min(0).max(maxAmount)
@@ -23,6 +24,33 @@ export const messSchema = z.object({
   meal: z.enum(meals),
   dishes: z.array(shortText).max(20),
   needs_review: z.boolean(),
+})
+export const campusPublishSchema = z.object({
+  college: shortText,
+  hostel: shortText,
+  menu: z
+    .array(messSchema)
+    .min(1)
+    .max(28)
+    .refine(
+      (rows) => {
+        const seen = new Set<string>()
+        return rows.every((r) => {
+          const k = r.day + "|" + r.meal
+          if (seen.has(k)) return false
+          seen.add(k)
+          return true
+        })
+      },
+      { message: "Duplicate meal slot in menu." },
+    )
+    .refine((rows) => rows.some((r) => r.dishes.length > 0), {
+      message: "Menu must contain at least one dish.",
+    }),
+  uploadedBy: shortText,
+})
+export const campusMenuSchema = campusPublishSchema.extend({
+  uploadedAt: z.int().nonnegative(),
 })
 const preferences = z.object({
   diet: z.enum(diets),
@@ -82,6 +110,8 @@ export const dataSchema = z.object({
   revision: z.int().nonnegative(),
 })
 export type MessMeal = z.infer<typeof messSchema>
+export type CampusPublish = z.infer<typeof campusPublishSchema>
+export type CampusMenu = z.infer<typeof campusMenuSchema>
 export type Profile = z.infer<typeof profileSchema>
 export type Preferences = z.infer<typeof preferences>
 export type PlannerData = z.infer<typeof dataSchema>
@@ -126,6 +156,23 @@ export interface CartResponse {
   coupons?: string[]
   orderId?: string
   total?: number
+}
+export interface CampusHostel {
+  hostel: string
+  hasMenu: boolean
+  updatedAt?: number
+}
+export interface CampusCollege {
+  college: string
+  hostels: CampusHostel[]
+}
+export interface CampusReward {
+  amount: number
+  simulated: true
+}
+export interface CampusPublishResponse {
+  menu: CampusMenu
+  reward?: CampusReward
 }
 
 export function paise(value: string) {
