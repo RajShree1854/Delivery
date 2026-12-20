@@ -342,6 +342,12 @@ export function Timetable({
       : undefined
   const canShare = !!activeCollege && !!activeHostel
 
+  function clearGrid() {
+    if (extracted) return
+    setRows(toRows([]))
+    setError("")
+  }
+
   useEffect(() => {
     if (canShare) saveCampusSelection(activeCollege, activeHostel)
   }, [canShare, activeCollege, activeHostel])
@@ -514,6 +520,7 @@ export function Timetable({
                 setSyncedMeta(undefined)
                 setSyncError("")
                 setShare(true)
+                if (next === otherOption) clearGrid()
               }}
             >
               <option value="">{campusLoading ? "Loading colleges…" : "Select college"}</option>
@@ -543,6 +550,9 @@ export function Timetable({
                   if (next && next !== otherOption) {
                     const info = selectedCollege?.hostels.find((h) => h.hostel === next)
                     if (info?.hasMenu) void syncHostelMenu(collegeMode, next)
+                    else clearGrid()
+                  } else if (next === otherOption) {
+                    clearGrid()
                   }
                 }}
               >
