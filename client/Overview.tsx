@@ -15,10 +15,11 @@ import {
   Sparkles,
   Star,
   Wallet,
+  X,
   Zap,
 } from "lucide-react"
 import { cartLimit, money, packs, type MealOption, type Profile } from "../shared/model.js"
-import { campusTime, protein, type Occasion, type Plan } from "../shared/planner.js"
+import { campusTime, protein, type Occasion, type Plan, type Rebalance } from "../shared/planner.js"
 import { dayName, formatDate, mealTime, Photo, priority, Veg } from "./ui.js"
 
 interface BudgetProps {
@@ -398,6 +399,74 @@ export function PlanSummary({
         </div>
       </div>
     </>
+  )
+}
+
+export function RebalanceNote({
+  note,
+  profile,
+  now,
+  dismiss,
+}: {
+  note: Rebalance
+  profile: Profile
+  now: Date
+  dismiss: () => void
+}) {
+  const headline =
+    note.over > 0 && note.changes.length
+      ? profile.name +
+        ", that order was " +
+        money(note.over) +
+        " over your " +
+        money(profile.target) +
+        " per-meal target. I've re-balanced your next " +
+        note.changes.length +
+        " planned picks to " +
+        money(note.range[0]) +
+        "–" +
+        money(note.range[1]) +
+        " so you can still finish under " +
+        money(profile.budget) +
+        "."
+      : note.over > 0
+        ? profile.name +
+          ", that order was " +
+          money(note.over) +
+          " over your " +
+          money(profile.target) +
+          " per-meal target."
+        : profile.name +
+          ", I've re-balanced your next " +
+          note.changes.length +
+          " planned picks to " +
+          money(note.range[0]) +
+          "–" +
+          money(note.range[1]) +
+          " to keep you under " +
+          money(profile.budget) +
+          "."
+  return (
+    <div role="status" className="rebalance stack">
+      <div className="between">
+        <strong>{headline}</strong>
+        <button className="icon" aria-label="Dismiss" onClick={dismiss}>
+          <X size={16} />
+        </button>
+      </div>
+      {note.changes.length > 0 && (
+        <ul className="rebalance-list">
+          {note.changes.map((c) => (
+            <li key={c.slot}>
+              {dayName(c.date, now)} {c.meal}:{" "}
+              {c.from ? c.from.name + " " + money(c.from.price + profile.buffer) : "Mess meal"} →{" "}
+              {c.to.name} {money(c.to.price + profile.buffer)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {note.short > 0 && <small>{note.short} planned meals can't be funded this month.</small>}
+    </div>
   )
 }
 

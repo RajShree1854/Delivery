@@ -18,6 +18,7 @@ import { Basket } from "./checkout.js"
 import { simulated } from "./commerce.js"
 import { Problem, reconnect } from "./errors.js"
 import { withFood } from "./mcp.js"
+import { fetchOutsideOrders, simulatedOrders } from "./orders.js"
 import { SwiggyFood } from "./swiggy.js"
 import { extract } from "./vision.js"
 
@@ -230,6 +231,15 @@ export async function createApp(url = origin) {
       new SwiggyFood(call, s.basket).searchMeals(location, preferences, budget),
     )
     return { mode: "LIVE", items }
+  })
+  app.post("/api/orders/outside", async (req) => {
+    const s = session(req)
+    if (!s) return { mode: "SIMULATED" as const, orders: simulatedOrders(new Date()) }
+    if (!s.address) return addressRequired()
+    const orders = await withFood(s.access, (call) =>
+      fetchOutsideOrders(call, s.address!.id, new Date()),
+    )
+    return { mode: "LIVE" as const, orders }
   })
   app.post("/api/swiggy/cart", async (req) => {
     const { addressId, request } = z

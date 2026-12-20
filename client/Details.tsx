@@ -23,7 +23,7 @@ interface DetailProps {
   favorite: boolean
   close: () => void
   rate: (value: 1 | -1 | 0) => Promise<void>
-  record: (amount: number, orderId?: string) => Promise<void>
+  record: (amount: number, orderId?: string, count?: boolean) => Promise<void>
   skip: () => Promise<void>
 }
 
@@ -55,6 +55,7 @@ export function Details({
   const [clear, setClear] = useState(false)
   const [actual, setActual] = useState(String((item.price + buffer) / 100))
   const [confirmed, setConfirmed] = useState(false)
+  const [countBudget, setCountBudget] = useState(true)
   const [placed, setPlaced] = useState<string>()
   const [notice, setNotice] = useState("")
   const total = paise(actual)
@@ -82,7 +83,7 @@ export function Details({
       const result = await api<CartResponse>("swiggy/cart", { addressId: address.id, request })
       if (result.orderId && result.total) {
         setPlaced(result.orderId)
-        await record(result.total, result.orderId)
+        await record(result.total, result.orderId, countBudget)
         return
       }
       setCoupons(result.coupons)
@@ -175,6 +176,14 @@ export function Details({
             />
             {!mismatch && !limit && !cart.blocked && cart.quote && (
               <>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={countBudget}
+                    onChange={(e) => setCountBudget(e.target.checked)}
+                  />
+                  Count this order toward my mess budget
+                </label>
                 <label className="check">
                   <input
                     type="checkbox"
@@ -281,6 +290,14 @@ export function Details({
                 <label className="check">
                   <input
                     type="checkbox"
+                    checked={countBudget}
+                    onChange={(e) => setCountBudget(e.target.checked)}
+                  />
+                  Count this order toward my mess budget
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
                   />
@@ -293,7 +310,7 @@ export function Details({
                     perform(async () => {
                       if (!(total > 0 && total <= remaining))
                         throw new Error("Enter a positive total within " + money(remaining) + ".")
-                      await record(total)
+                      await record(total, undefined, countBudget)
                     })
                   }
                 >

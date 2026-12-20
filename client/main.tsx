@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {
   Bell,
@@ -17,8 +17,26 @@ import {
 import "@fontsource-variable/dm-sans"
 import "@fontsource-variable/bricolage-grotesque"
 import "./style.css"
-import { money, type MealOption, type Status } from "../shared/model.js"
-import { campusTime, clean, isPinned, ledger, plan, type Occasion } from "../shared/planner.js"
+import {
+  money,
+  type Action,
+  type MealOption,
+  type Mode,
+  type OutsideOrder,
+  type Status,
+} from "../shared/model.js"
+import {
+  campusTime,
+  clean,
+  isPinned,
+  ledger,
+  nearestMeal,
+  plan,
+  rebalance,
+  slotFor,
+  type Occasion,
+  type Rebalance,
+} from "../shared/planner.js"
 import { api, message, useMeals } from "./api.js"
 import { usePlanner } from "./store.js"
 import { dayName, ErrorText, formatDate, mealTime, Modal, priority, Veg } from "./ui.js"
@@ -31,6 +49,7 @@ import {
   PackPicker,
   Pick,
   PlanSummary,
+  RebalanceNote,
   Reminder,
   Schedule,
 } from "./Overview.js"
@@ -44,8 +63,16 @@ const navigation = [
   ["Spending", Wallet],
 ] as const
 type Page = (typeof navigation)[number][0]
-type Dialog = "preferences" | "address" | "reminder" | "connection" | "review"
+type Dialog = "preferences" | "address" | "reminder" | "connection" | "review" | "outside"
 type Notification = { text: string; undo?: boolean; error?: boolean }
+
+const istDateTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+})
 
 function App() {
   const { data, issue, now, save } = usePlanner()
@@ -57,6 +84,10 @@ function App() {
   const [connecting, setConnecting] = useState(false)
   const [networkError, setNetworkError] = useState("")
   const [notice, notify] = useState<Notification>()
+  const [outsideOrders, setOutsideOrders] = useState<OutsideOrder[]>([])
+  const [syncingOrders, setSyncingOrders] = useState(false)
+  const [rebalanceNote, setRebalanceNote] = useState<Rebalance>()
+  const autoSynced = useRef(false)
   const { profile } = data
   const { pack, buffer } = profile
   const live = status?.mode === "LIVE"
@@ -71,6 +102,16 @@ function App() {
   const first = occasions[0]
   const ranked = result.alternatives(first)
   const selected = slot ? occasions.find((o) => o.slot === slot) : first
+  const pendingOrders = useMemo(
+    () =>
+      outsideOrders.filter(
+        (o) =>
+          campusTime(new Date(o.placedAt)).date.startsWith(data.month + "-") &&
+          !data.ignoredOrders.includes(o.orderId) &&
+          !data.history.some((e) => e.kind === "spend" && e.orderId === o.orderId),
+      ),
+    [outsideOrders, data.month, data.ignoredOrders, data.history],
+  )
   const location =
     status?.address?.addressLine ?? (live ? "Choose delivery address" : profile.location)
   const close = () => {
@@ -117,6 +158,34 @@ function App() {
     const timer = setTimeout(() => notify(undefined), 5500)
     return () => clearTimeout(timer)
   }, [notice])
+  async function syncOrders(showEmptyNotice: boolean) {
+    if (syncingOrders) return
+    setSyncingOrders(true)
+    try {
+      const res = await api<{ mode: Mode; orders: OutsideOrder[] }>("orders/outside", {})
+      const fresh = res.orders.filter(
+        (o) =>
+          campusTime(new Date(o.placedAt)).date.startsWith(data.month + "-") &&
+          !data.ignoredOrders.includes(o.orderId) &&
+          !data.history.some((e) => e.kind === "spend" && e.orderId === o.orderId),
+      )
+      if (fresh.length) {
+        setOutsideOrders(fresh)
+        setDialog("outside")
+      } else if (showEmptyNotice) {
+        notify({ text: "You're up to date." })
+      }
+    } catch (error) {
+      if (showEmptyNotice) fail(error)
+    } finally {
+      setSyncingOrders(false)
+    }
+  }
+  useEffect(() => {
+    if (status?.mode !== "LIVE" || !status.address || autoSynced.current) return
+    autoSynced.current = true
+    void syncOrders(false)
+  }, [status])
   async function connect() {
     setConnecting(true)
     try {
@@ -130,6 +199,7 @@ function App() {
   }
   async function disconnect() {
     try {
+      autoSynced.current = false
       setStatus(await api<Status>("swiggy/disconnect", {}))
       close()
     } catch (error) {
@@ -171,9 +241,40 @@ function App() {
     }
     notify({ text: "Blocked " + restaurant + ". Undo in Preferences." })
   }
-  async function record(amount: number, orderId?: string) {
+  async function countOutsideOrder(order: OutsideOrder) {
+    const before = plan(data, search.items, now, account)
+    const orderSlot = slotFor(order.placedAt, order.orderId, account.done)
+    const action: Action = {
+      kind: "spend",
+      slot: orderSlot,
+      dish: order.summary || order.restaurant || "Swiggy order",
+      amount: order.amount,
+      orderId: order.orderId,
+      outside: true,
+    }
+    await save({ type: "event", action })
+    const after = plan({ ...data, history: [...data.history, action] }, search.items, now)
+    const summary = rebalance(before, after, profile, order.amount)
+    if (summary.over <= 0 && summary.changes.length === 0) {
+      notify({ text: "Counted " + money(order.amount) + ". Your plan is unchanged." })
+    } else {
+      setRebalanceNote(summary)
+    }
+    if (pendingOrders.length <= 1) setDialog(undefined)
+  }
+  async function ignoreOutsideOrder(orderId: string) {
+    await save({ type: "ignore", orderId })
+    if (pendingOrders.length <= 1) setDialog(undefined)
+  }
+  async function record(amount: number, orderId?: string, count = true) {
     if (!item || !selected || selected.slot !== slot)
       throw new Error("The selected meal has passed. Refresh the plan.")
+    if (!count) {
+      if (orderId) await save({ type: "ignore", orderId })
+      close()
+      notify({ text: "Order placed. Not counted toward your mess budget." })
+      return
+    }
     await save({
       type: "event",
       action: { kind: "spend", slot: selected.slot, dish: item.name, amount, orderId },
@@ -301,6 +402,14 @@ function App() {
         )}
         {page === "Overview" && (
           <>
+            {rebalanceNote && (
+              <RebalanceNote
+                note={rebalanceNote}
+                profile={profile}
+                now={now}
+                dismiss={() => setRebalanceNote(undefined)}
+              />
+            )}
             <div className="welcome between">
               <div>
                 <h1>
@@ -323,7 +432,11 @@ function App() {
                   })}
                 </div>
               </div>
-              <div className="row">
+              <div className="row wrap">
+                <button onClick={() => void syncOrders(true)} disabled={!status || syncingOrders}>
+                  <RefreshCw size={17} className={syncingOrders ? "spin" : undefined} />
+                  {syncingOrders ? "Syncing…" : "Sync Swiggy orders"}
+                </button>
                 {!live && (
                   <button className="connect" onClick={connect} disabled={!status || connecting}>
                     <Link2 size={18} />
@@ -422,10 +535,63 @@ function App() {
             vision={!!status?.vision}
           />
         )}
-        {page === "Spending" && <Spending data={data} plan={result} edit={edit} undo={undo} />}
+        {page === "Spending" && (
+          <Spending
+            data={data}
+            plan={result}
+            edit={edit}
+            undo={undo}
+            sync={() => void syncOrders(true)}
+            syncing={syncingOrders}
+          />
+        )}
       </main>
       {dialog === "preferences" && (
         <Preferences profile={profile} save={save} close={close} reset={() => go("Overview")} />
+      )}
+      {dialog === "outside" && (
+        <Modal title="Sync Swiggy orders" close={close}>
+          <div className="stack">
+            {pendingOrders.length === 0 ? (
+              <p>You're up to date.</p>
+            ) : (
+              pendingOrders.map((o) => {
+                const { date, minutes } = campusTime(new Date(o.placedAt))
+                const orderSlot = slotFor(o.placedAt, o.orderId, account.done)
+                const slotLabel = orderSlot.includes("-Extra-")
+                  ? nearestMeal(minutes) + " (extra)"
+                  : orderSlot.slice(11)
+                return (
+                  <div className="outside-order stack" key={o.orderId}>
+                    <div className="between">
+                      <strong>
+                        {o.restaurant && o.summary
+                          ? o.restaurant + " · " + o.summary
+                          : (o.summary ?? o.restaurant ?? "Swiggy order")}
+                      </strong>
+                      <strong>{money(o.amount)}</strong>
+                    </div>
+                    <small>
+                      {istDateTime.format(new Date(o.placedAt))} · Counts as {slotLabel} on{" "}
+                      {formatDate(date, { day: "numeric", month: "short" })}
+                    </small>
+                    <div className="row">
+                      <button
+                        className="primary"
+                        onClick={() => void countOutsideOrder(o).catch(fail)}
+                      >
+                        Count it
+                      </button>
+                      <button onClick={() => void ignoreOutsideOrder(o.orderId).catch(fail)}>
+                        Not mine
+                      </button>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </Modal>
       )}
       {dialog === "address" && <Addresses close={close} change={setStatus} />}
       {dialog === "connection" && (

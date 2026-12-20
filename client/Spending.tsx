@@ -1,18 +1,27 @@
-import { RotateCcw, SlidersHorizontal } from "lucide-react"
+import { RefreshCw, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { money, type PlannerData } from "../shared/model.js"
 import type { Plan } from "../shared/planner.js"
 import { Budget } from "./Overview.js"
+
+function formatSlot(slot: string) {
+  if (/^\d{4}-\d{2}-\d{2}-Extra-/.test(slot)) return slot.slice(0, 10)
+  return slot.replace(/-(?=[A-Za-z])/, " · ")
+}
 
 export function Spending({
   data,
   plan,
   edit,
   undo,
+  sync,
+  syncing,
 }: {
   data: PlannerData
   plan: Plan
   edit: () => void
   undo: () => void
+  sync: () => void
+  syncing: boolean
 }) {
   const events = data.history.toReversed()
   const reversible = events.some((e) => e.kind !== "spend" || !e.orderId)
@@ -23,10 +32,16 @@ export function Spending({
           <h1>Spending</h1>
           <p>Track this month’s orders and planner changes.</p>
         </div>
-        <button onClick={edit}>
-          <SlidersHorizontal size={17} />
-          Edit budget
-        </button>
+        <div className="row wrap">
+          <button onClick={sync} disabled={syncing}>
+            <RefreshCw size={17} className={syncing ? "spin" : undefined} />
+            {syncing ? "Syncing…" : "Sync Swiggy orders"}
+          </button>
+          <button onClick={edit}>
+            <SlidersHorizontal size={17} />
+            Edit budget
+          </button>
+        </div>
       </div>
       <div className="ledger">
         <Budget plan={plan} profile={data.profile} open={edit} />
@@ -49,13 +64,15 @@ export function Spending({
                       : e.value === -1
                         ? "Disliked"
                         : "Removed rating"
-                    : e.slot.replace(/-(?=[A-Za-z])/, " · ") +
+                    : formatSlot(e.slot) +
                       " · " +
                       (e.kind === "skip"
                         ? "Kept mess meal"
-                        : e.orderId
-                          ? "Swiggy #" + e.orderId
-                          : "Simulated purchase")}
+                        : e.outside
+                          ? "Outside order · Swiggy #" + e.orderId
+                          : e.orderId
+                            ? "Swiggy #" + e.orderId
+                            : "Simulated purchase")}
                 </small>
               </span>
               {e.kind === "spend" && <strong>{money(e.amount)}</strong>}

@@ -92,6 +92,15 @@ export const cartSchema = z.discriminatedUnion("action", [
     slot: shortText,
   }),
 ])
+export const outsideOrderSchema = z.object({
+  orderId: shortText,
+  amount: amount.positive(),
+  placedAt: z.int().nonnegative(),
+  restaurant: z.string().trim().min(1).max(180).optional(),
+  summary: z.string().trim().min(1).max(180).optional(),
+})
+export type OutsideOrder = z.infer<typeof outsideOrderSchema>
+
 const historySchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("spend"),
@@ -99,6 +108,7 @@ const historySchema = z.discriminatedUnion("kind", [
     dish: shortText,
     amount: amount.positive(),
     orderId: shortText.optional(),
+    outside: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("skip"), slot: shortText, dish: z.string().trim().min(1).max(3650) }),
   z.object({
@@ -113,6 +123,7 @@ export const dataSchema = z.object({
   profile: profileSchema,
   menu: z.array(messSchema).max(28),
   history: z.array(historySchema).max(5000),
+  ignoredOrders: z.array(shortText).max(500).default([]),
   revision: z.int().nonnegative(),
 })
 export type MessMeal = z.infer<typeof messSchema>

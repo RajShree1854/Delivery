@@ -5,6 +5,7 @@ import {
   type PlannerData,
   type MealOption,
   type Preferences,
+  type Profile,
   type MessMeal,
 } from "./model.js"
 
@@ -188,6 +189,25 @@ export function ledger({ profile, history }: PlannerData) {
   return { done, skips, ratings, spent, remaining: profile.budget - spent }
 }
 
+export function nearestMeal(minutes: number): MessMeal["meal"] {
+  let best: MessMeal["meal"] = meals[0]
+  let bestDiff = Infinity
+  for (const meal of meals) {
+    const diff = Math.abs(minutes - hours[meal] * 60)
+    if (diff <= bestDiff) {
+      bestDiff = diff
+      best = meal
+    }
+  }
+  return best
+}
+
+export function slotFor(placedAt: number, orderId: string, done: Set<string>) {
+  const { date, minutes } = campusTime(new Date(placedAt))
+  const base = date + "-" + nearestMeal(minutes)
+  return done.has(base) ? date + "-Extra-" + orderId : base
+}
+
 export function plan(data: PlannerData, options: MealOption[], now: Date, account = ledger(data)) {
   const { profile, menu } = data
   const { spent, remaining, done, skips, ratings } = account
@@ -218,6 +238,8 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
   }
   let planned = 0
   let funded = 0
+  const open = occasions.length
+  const cap = open ? Math.floor(remaining / open) : Infinity
   const start = Number(clock.date.slice(-2))
   for (const priority of [3, 2, 1]) {
     const weeks = Map.groupBy(
@@ -235,7 +257,16 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
           .filter((item) => item.price + profile.buffer <= remaining - planned)
         if (!fits.length) continue
         const top = fits[0]!
-        const pick = isPinned(top, profile) ? top : fits[funded % Math.min(3, fits.length)]!
+        let pick: MealOption
+        if (isPinned(top, profile)) {
+          pick = top
+        } else {
+          const affordable = fits.filter((item) => item.price + profile.buffer <= cap)
+          const pool = affordable.length
+            ? affordable
+            : [fits.reduce((a, b) => (b.price < a.price ? b : a))]
+          pick = pool[funded % Math.min(3, pool.length)]!
+        }
         occurrence.pick = pick
         planned += pick.price + profile.buffer
         funded++
@@ -260,3 +291,32 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
   }
 }
 export type Plan = ReturnType<typeof plan>
+
+export interface RebalanceChange {
+  slot: string
+  date: string
+  meal: MessMeal["meal"]
+  from?: MealOption
+  to: MealOption
+}
+
+export function rebalance(before: Plan, after: Plan, profile: Profile, amount: number) {
+  const over = Math.max(0, amount - profile.target)
+  const previous = new Map(before.occasions.map((o) => [o.slot, o.pick]))
+  const changes: RebalanceChange[] = []
+  for (const o of after.occasions) {
+    if (!o.pick) continue
+    const prev = previous.get(o.slot)
+    if (o.pick.id !== prev?.id) {
+      changes.push({ slot: o.slot, date: o.date, meal: o.meal, from: prev, to: o.pick })
+      if (changes.length === 3) break
+    }
+  }
+  const totals = changes.map((c) => c.to.price + profile.buffer)
+  const range: [number, number] = totals.length
+    ? [Math.min(...totals), Math.max(...totals)]
+    : [0, 0]
+  const short = after.occasions.filter((o) => !o.pick).length
+  return { over, changes, range, short }
+}
+export type Rebalance = ReturnType<typeof rebalance>

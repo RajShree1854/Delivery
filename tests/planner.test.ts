@@ -1,13 +1,25 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { campusTime, conflict, eligible, isPinned, plan, rank } from "../shared/planner.js"
+import {
+  campusTime,
+  conflict,
+  eligible,
+  isPinned,
+  ledger,
+  plan,
+  rank,
+  rebalance,
+  slotFor,
+} from "../shared/planner.js"
 import { days, paise, type MealOption, type PlannerData } from "../shared/model.js"
+import { parseOrders } from "../server/orders.js"
 import { parseMenu } from "../server/vision.js"
 
 const data: PlannerData = {
   month: "2026-12",
   revision: 0,
   history: [],
+  ignoredOrders: [],
   profile: {
     name: "Student",
     location: "Campus",
@@ -167,5 +179,142 @@ test("desserts, standalone breads and blocked restaurants are excluded; discount
   assert.deepEqual(
     rank([cheap, fav], prefs, 13500, new Map()).map((m) => m.id),
     ["cheap"],
+  )
+})
+test("outside slots, affordability cap, rebalance and parseOrders work reliably", () => {
+  const dinnerTime = Date.parse("2026-12-19T21:40:00+05:30")
+  const breakfastTime = Date.parse("2026-12-19T08:10:00+05:30")
+  const done = new Set(["2026-12-19-Dinner"])
+  assert.equal(slotFor(dinnerTime, "ORD1", new Set()), "2026-12-19-Dinner")
+  assert.equal(slotFor(breakfastTime, "ORD2", new Set()), "2026-12-19-Breakfast")
+  const extraSlot = slotFor(dinnerTime, "ORD3", done)
+  assert.equal(extraSlot, "2026-12-19-Extra-ORD3")
+  const baseLedger = ledger({
+    ...data,
+    history: [
+      { kind: "spend", slot: "2026-12-19-Dinner", dish: "Thali", amount: 10000, orderId: "A" },
+      {
+        kind: "spend",
+        slot: extraSlot,
+        dish: "Biryani",
+        amount: 20000,
+        orderId: "ORD3",
+        outside: true,
+      },
+    ],
+  })
+  assert.equal(baseLedger.remaining, 50000 - 10000 - 10000 - 20000)
+
+  const pricey: MealOption = {
+    id: "p",
+    name: "Thali",
+    restaurant: "Cafe",
+    price: 14000,
+    veg: true,
+    rating: 4.9,
+  }
+  const cheaper: MealOption = {
+    id: "c",
+    name: "Khichdi Bowl",
+    restaurant: "Kitchen",
+    price: 9000,
+    veg: true,
+    rating: 4.0,
+  }
+  const ampleData: PlannerData = {
+    ...data,
+    profile: { ...data.profile, budget: 900000, prior: 0, buffer: 1000, target: 15000 },
+  }
+  const before = plan(ampleData, [pricey, cheaper], now)
+  assert.equal(before.occasions[0]?.pick?.id, "p")
+  const tightData: PlannerData = {
+    ...ampleData,
+    profile: { ...ampleData.profile, budget: 350000, prior: 40000 },
+  }
+  const after = plan(tightData, [pricey, cheaper], now)
+  const cap = Math.floor(after.remaining / after.occasions.length)
+  for (const o of after.occasions) {
+    if (o.pick) assert(o.pick.price + tightData.profile.buffer <= cap)
+  }
+  const summary = rebalance(before, after, tightData.profile, 40000)
+  assert.equal(summary.over, 25000)
+  assert(summary.changes.length > 0)
+
+  const orders = parseOrders(
+    {
+      orders: [
+        {
+          orderId: "1",
+          totalAmount: 400,
+          createdAt: "2026-12-19T21:40:00+05:30",
+          status: "DELIVERED",
+        },
+        {
+          orderId: "2",
+          totalAmount: 300,
+          createdAt: "2026-12-19T21:40:00+05:30",
+          status: "CANCELLED",
+        },
+        { orderId: "3", totalAmount: "bad", createdAt: "2026-12-19T21:40:00+05:30" },
+        { orderId: "4", totalAmount: 200, createdAt: "2026-11-30T21:40:00+05:30" },
+      ],
+    },
+    now,
+  )
+  assert.deepEqual(
+    orders.map((o) => o.orderId),
+    ["1"],
+  )
+})
+
+  const pricey: MealOption = {
+    id: "p",
+    name: "Thali",
+    restaurant: "Cafe",
+    price: 14000,
+    veg: true,
+    rating: 4.9,
+  }
+  const cheaper: MealOption = {
+    id: "c",
+    name: "Khichdi Bowl",
+    restaurant: "Kitchen",
+    price: 9000,
+    veg: true,
+    rating: 4.0,
+  }
+  const ampleData: PlannerData = {
+    ...data,
+    profile: { ...data.profile, budget: 900000, prior: 0, buffer: 1000, target: 15000 },
+  }
+  const before = plan(ampleData, [pricey, cheaper], now)
+  assert.equal(before.occasions[0]?.pick?.id, "p")
+  const tightData: PlannerData = {
+    ...ampleData,
+    profile: { ...ampleData.profile, budget: 350000, prior: 40000 },
+  }
+  const after = plan(tightData, [pricey, cheaper], now)
+  const cap = Math.floor(after.remaining / after.occasions.length)
+  for (const o of after.occasions) {
+    if (o.pick) assert(o.pick.price + tightData.profile.buffer <= cap)
+  }
+  const summary = rebalance(before, after, tightData.profile, 40000)
+  assert.equal(summary.over, 25000)
+  assert(summary.changes.length > 0)
+
+  const orders = parseOrders(
+    {
+      orders: [
+        { orderId: "1", totalAmount: 400, createdAt: "2026-12-19T21:40:00+05:30", status: "DELIVERED" },
+        { orderId: "2", totalAmount: 300, createdAt: "2026-12-19T21:40:00+05:30", status: "CANCELLED" },
+        { orderId: "3", totalAmount: "bad", createdAt: "2026-12-19T21:40:00+05:30" },
+        { orderId: "4", totalAmount: 200, createdAt: "2026-11-30T21:40:00+05:30" },
+      ],
+    },
+    now,
+  )
+  assert.deepEqual(
+    orders.map((o) => o.orderId),
+    ["1"],
   )
 })

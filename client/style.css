@@ -997,6 +997,28 @@ label.check {
   color: #315d4a;
   background: #edf6ed;
 }
+.rebalance {
+  margin-bottom: 22px;
+  padding: 18px 22px;
+  background: #edf6ed;
+  border: 1px solid #cce3cf;
+  border-radius: 18px;
+  color: #214639;
+  gap: 10px;
+}
+.rebalance-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  display: grid;
+  gap: 4px;
+}
+.outside-order {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 10px;
+}
 .toast {
   position: fixed;
   left: 50%;

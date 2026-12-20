@@ -19,6 +19,8 @@ type Tool =
   | "apply_food_coupon"
   | "flush_food_cart"
   | "place_food_order"
+  | "get_food_orders"
+  | "get_food_order_details"
 export type Call = (name: Tool, params: Record<string, unknown>) => Promise<Record<string, unknown>>
 
 const record = (value: unknown): value is Record<string, unknown> =>

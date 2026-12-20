@@ -29,6 +29,7 @@ function initial(): PlannerData {
       blocked: [],
     },
     menu: sampleMenu(),
+    ignoredOrders: [],
   }
 }
 
@@ -39,6 +40,7 @@ function current(data: PlannerData): PlannerData {
     month: month(),
     profile: { ...data.profile, prior: 0 },
     history: data.history.filter((e) => e.kind === "rating"),
+    ignoredOrders: [],
   }
 }
 
@@ -52,6 +54,7 @@ type Change =
   | { type: "menu"; menu: MessMeal[] }
   | { type: "pack"; pack: Profile["pack"] }
   | { type: "event"; action: Action }
+  | { type: "ignore"; orderId: string }
   | { type: "undo" }
   | { type: "reset" }
 
@@ -63,6 +66,9 @@ function update(data: PlannerData, change: Change) {
       return { ...data, menu: change.menu }
     case "pack":
       return { ...data, profile: { ...data.profile, pack: change.pack } }
+    case "ignore":
+      if (data.ignoredOrders.includes(change.orderId)) return data
+      return { ...data, ignoredOrders: [...data.ignoredOrders, change.orderId] }
     case "reset":
       return initial()
     case "undo": {
