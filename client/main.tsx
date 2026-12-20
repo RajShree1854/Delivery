@@ -34,6 +34,7 @@ import {
   plan,
   rebalance,
   slotFor,
+  withinPreference,
   type Occasion,
   type Rebalance,
 } from "../shared/planner.js"
@@ -338,6 +339,15 @@ function App() {
       )
   }
   const blank = empty()
+  const targetNote =
+    !blank &&
+    profile.target > 0 &&
+    ranked.length > 0 &&
+    !ranked.some((option) => withinPreference(option, profile)) ? (
+      <small className="pack-note">
+        No meals within {money(profile.target)} found. Showing the closest options.
+      </small>
+    ) : null
   const controls = (
     <div className="row">
       {live && (
@@ -476,6 +486,7 @@ function App() {
                   <div className="empty panel">{blank}</div>
                 ) : (
                   <>
+                    {targetNote}
                     <div className="cards">
                       {ranked.map((meal) => {
                         const favorite = ratings.get(meal.id) === 1
@@ -519,6 +530,7 @@ function App() {
               {controls}
             </div>
             <PackNote pack={pack} items={ranked} />
+            {targetNote}
             {blank && <div className="empty panel">{blank}</div>}
             <Schedule occasions={occasions} buffer={buffer} now={now} select={review} />
           </>

@@ -220,6 +220,9 @@ export function Pick({
               </span>
             )}
           </div>
+          <small className="muted">
+            {money(item.price)} + {money(buffer)} fees
+          </small>
         </div>
       </button>
       <div className="pick-actions">

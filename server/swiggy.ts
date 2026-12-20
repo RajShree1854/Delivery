@@ -14,6 +14,11 @@ import { checkout, type Basket } from "./checkout.js"
 import type { FoodAdapter } from "./commerce.js"
 import type { Call } from "./mcp.js"
 
+const maxQueries = 3
+const maxRestaurants = 8
+const menuConcurrency = 4
+const menuBudgetMs = 18000
+
 const addressResult = z.object({
   addresses: z.array(
     z.object({
@@ -107,53 +112,86 @@ export class SwiggyFood implements FoodAdapter {
     return { addresses, more: data.pagination?.hasMore ?? false }
   }
   async searchMeals(addressId: string, p: Preferences, budget: number) {
-    const query =
+    const started = Date.now()
+    const queries = (
       p.pack === "High-Protein"
-        ? "paneer"
+        ? ["paneer", "dal", "thali"]
         : p.pack === "Exam Week"
-          ? "rolls"
+          ? ["rolls", "sandwich", "combo"]
           : p.diet === "Vegetarian"
-            ? "veg meals"
-            : "meals"
-    const result = restaurants.parse(await this.call("search_restaurants", { addressId, query }))
+            ? ["veg meals", "thali", "combo"]
+            : ["meals", "thali", "combo"]
+    ).slice(0, maxQueries)
+    const searchResults = await Promise.allSettled(
+      queries.map(async (query) =>
+        restaurants.parse(await this.call("search_restaurants", { addressId, query })),
+      ),
+    )
+    const fulfilled = searchResults.filter((r) => r.status === "fulfilled")
+    if (!fulfilled.length) {
+      const firstRejected = searchResults.find((r) => r.status === "rejected")
+      throw firstRejected!.reason
+    }
+    const merged = new Map<string, Restaurant>()
+    for (const entry of fulfilled) {
+      for (const r of entry.value.restaurants) {
+        if (r.id && !merged.has(r.id)) merged.set(r.id, r)
+      }
+    }
     const isBlocked = (name: string) => p.blocked.some((b) => clean(b) === clean(name))
     const isFavRestaurant = (name: string) =>
       p.favoriteDishes.some((f) => matchesEither(name, f.restaurant))
-    const candidates = result.restaurants
+    const restaurantScore = (r: Restaurant) =>
+      (r.avgRating ?? 3.5) * 10 - (r.deliveryTimeMinutes ?? 45) * 0.3 - (r.distanceKm ?? 3) * 2
+    const candidates = [...merged.values()]
       .filter(
         (r) =>
           r.availabilityStatus === "OPEN" &&
           r.id &&
           !isBlocked(r.name) &&
-          (r.distanceKm === undefined || r.distanceKm <= 7),
+          (r.distanceKm === undefined || r.distanceKm <= 7) &&
+          (r.avgRating === undefined || r.avgRating >= 3.5),
       )
-      .sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0))
+      .sort((a, b) => restaurantScore(b) - restaurantScore(a))
     const open = [
       ...candidates.filter((r) => isFavRestaurant(r.name)),
       ...candidates.filter((r) => !isFavRestaurant(r.name)),
-    ].slice(0, 4)
-    const groups = await Promise.allSettled(
-      open.map(async (r) => {
-        const result = menu.parse(
-          await this.call("get_restaurant_menu", { addressId, restaurantId: r.id }),
-        )
-        if (
-          result.restaurant?.isOpen === false ||
-          (result.restaurant?.id && result.restaurant.id !== r.id)
-        )
-          return []
-        const dishes = result.categories.flatMap(
-          (c) => c.items ?? c.subcategories?.flatMap((s) => s.items) ?? [],
-        )
-        return dishes
-          .map((d) => listing(d, r))
-          .filter((i): i is Listing => !!i && eligible(i, p, Math.min(budget, cartLimit)))
-      }),
-    )
-    if (groups.length && groups.every((g) => g.status === "rejected")) throw groups[0]!.reason
-    const listings = new Map(
-      groups.flatMap((g) => (g.status === "fulfilled" ? g.value : [])).map((m) => [m.id, m]),
-    )
+    ].slice(0, maxRestaurants)
+    const listings = new Map<string, Listing>()
+    let next = 0
+    let attempted = 0
+    let failed = 0
+    let firstError: unknown
+    const maxPrice = Math.min(budget, cartLimit)
+    const worker = async () => {
+      while (next < open.length && Date.now() - started < menuBudgetMs) {
+        const r = open[next++]!
+        attempted++
+        try {
+          const data = menu.parse(
+            await this.call("get_restaurant_menu", { addressId, restaurantId: r.id }),
+          )
+          if (
+            data.restaurant?.isOpen === false ||
+            (data.restaurant?.id && data.restaurant.id !== r.id)
+          )
+            continue
+          const dishes = data.categories.flatMap(
+            (c) => c.items ?? c.subcategories?.flatMap((s) => s.items) ?? [],
+          )
+          for (const d of dishes) {
+            const candidate = listing(d, r)
+            if (candidate && eligible(candidate, p, maxPrice)) listings.set(candidate.id, candidate)
+          }
+        } catch (error) {
+          if (failed === 0) firstError = error
+          failed++
+        }
+      }
+    }
+    const workers = Math.min(menuConcurrency, open.length)
+    await Promise.all(Array.from({ length: workers }, worker))
+    if (attempted > 0 && failed === attempted) throw firstError
     this.basket.listings = listings
     return [...listings.values()]
   }

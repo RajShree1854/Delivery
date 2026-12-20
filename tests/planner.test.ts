@@ -10,6 +10,7 @@ import {
   rank,
   rebalance,
   slotFor,
+  withinPreference,
 } from "../shared/planner.js"
 import { days, paise, type MealOption, type PlannerData } from "../shared/model.js"
 import { parseOrders } from "../server/orders.js"
@@ -265,4 +266,115 @@ test("outside slots, affordability cap, rebalance and parseOrders work reliably"
     orders.map((o) => o.orderId),
     ["1"],
   )
+})
+
+test("preferred price tiering, cap fallback, target 0 and pick variety work reliably", () => {
+  const inTarget: MealOption = {
+    id: "in",
+    name: "Dal Khichdi",
+    restaurant: "Home",
+    price: 11000,
+    veg: true,
+    rating: 3.6,
+  }
+  const overTarget: MealOption = {
+    id: "over",
+    name: "Deluxe Thali",
+    restaurant: "Royal",
+    price: 16000,
+    veg: true,
+    rating: 5,
+  }
+  const prefs = { ...data.profile, target: 12000, buffer: 1000 }
+  assert.equal(withinPreference(inTarget, prefs), true)
+  assert.equal(withinPreference(overTarget, prefs), false)
+  assert.equal(withinPreference(overTarget, { ...prefs, target: 0 }), true)
+  assert.deepEqual(
+    rank([overTarget, inTarget], prefs, 50000, new Map()).map((m) => m.id),
+    ["in", "over"],
+  )
+  assert.deepEqual(
+    rank([overTarget, inTarget], { ...prefs, target: 0 }, 50000, new Map()).map((m) => m.id),
+    ["over", "in"],
+  )
+
+  const twoDayData: PlannerData = {
+    ...data,
+    profile: { ...data.profile, budget: 32000, prior: 0, buffer: 1000, target: 10000 },
+    menu: [
+      { day: "Saturday", meal: "Lunch", dishes: ["Lauki"], needs_review: false },
+      { day: "Sunday", meal: "Lunch", dishes: ["Lauki"], needs_review: false },
+    ],
+  }
+  const twoDayNow = new Date("2026-12-26T02:00:00Z")
+  const mid: MealOption = {
+    id: "mid",
+    name: "Veg Pulao",
+    restaurant: "Kitchen",
+    price: 14000,
+    veg: true,
+    rating: 4.5,
+  }
+  const high: MealOption = {
+    id: "high",
+    name: "Paneer Combo",
+    restaurant: "Grill",
+    price: 18000,
+    veg: true,
+    rating: 5,
+  }
+  const fallbackCap = plan(twoDayData, [high, mid], twoDayNow)
+  assert.equal(fallbackCap.occasions[0]?.pick?.id, "mid")
+  assert.equal(fallbackCap.occasions[1]?.pick?.id, "mid")
+
+  const fallbackCheapest = plan(
+    { ...twoDayData, profile: { ...twoDayData.profile, budget: 25000, target: 10000 } },
+    [high, mid],
+    twoDayNow,
+  )
+  assert.equal(fallbackCheapest.occasions[0]?.pick?.id, "mid")
+  assert.equal(fallbackCheapest.occasions[1]?.pick, undefined)
+
+  const highTarget = plan(
+    { ...twoDayData, profile: { ...twoDayData.profile, budget: 32000, target: 30000 } },
+    [high, mid],
+    twoDayNow,
+  )
+  const cap = Math.floor(highTarget.remaining / highTarget.occasions.length)
+  for (const o of highTarget.occasions) {
+    if (o.pick) assert(o.pick.price + twoDayData.profile.buffer <= cap)
+  }
+
+  const altA: MealOption = {
+    id: "a",
+    name: "Khichdi",
+    restaurant: "Cafe A",
+    price: 9000,
+    veg: true,
+    rating: 4.6,
+  }
+  const altB: MealOption = {
+    id: "b",
+    name: "Rajma Rice",
+    restaurant: "Cafe B",
+    price: 9500,
+    veg: true,
+    rating: 4.5,
+  }
+  const varied = plan(
+    {
+      ...twoDayData,
+      profile: { ...twoDayData.profile, budget: 50000, prior: 0, buffer: 1000, target: 15000 },
+      menu: [
+        ...twoDayData.menu,
+        { day: "Monday", meal: "Lunch", dishes: ["Lauki"], needs_review: false },
+      ],
+    },
+    [altA, altB],
+    twoDayNow,
+  )
+  const picks = varied.occasions.filter((o) => o.pick).map((o) => o.pick!.id)
+  assert.equal(picks.length, 3)
+  assert.notEqual(picks[0], picks[1])
+  assert.notEqual(picks[1], picks[2])
 })

@@ -110,6 +110,10 @@ export function eligible(item: MealOption, p: Preferences, budget: number) {
   )
 }
 
+export function withinPreference(item: MealOption, p: Preferences) {
+  return p.target === 0 || item.price + p.buffer <= p.target
+}
+
 export function rank(
   options: MealOption[],
   p: Preferences,
@@ -125,8 +129,8 @@ export function rank(
       /\b(dosa|poha|sandwich|roll|idli|upma|paratha|toast)\b/.test(clean(item.name))
     return (
       (isPinned(item, p) ? 10000 : 0) +
+      (p.target > 0 && total <= p.target ? 5000 : 0) +
       (ratings.get(item.id) ?? 0) * 500 +
-      (p.target && total > p.target ? -200 : 0) +
       (light ? 20 : 0) +
       (protein(item.name) && p.pack === "High-Protein" ? 100 : 0) +
       (item.rating ?? 3) * 10 -
@@ -238,8 +242,10 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
   }
   let planned = 0
   let funded = 0
+  let previousId: string | undefined
   const open = occasions.length
   const cap = open ? Math.floor(remaining / open) : Infinity
+  const limit = profile.target > 0 ? Math.min(profile.target, cap) : cap
   const start = Number(clock.date.slice(-2))
   for (const priority of [3, 2, 1]) {
     const weeks = Map.groupBy(
@@ -261,13 +267,23 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
         if (isPinned(top, profile)) {
           pick = top
         } else {
-          const affordable = fits.filter((item) => item.price + profile.buffer <= cap)
+          const preferred = fits.filter((item) => item.price + profile.buffer <= limit)
+          const affordable =
+            preferred.length || limit === cap
+              ? preferred
+              : fits.filter((item) => item.price + profile.buffer <= cap)
           const pool = affordable.length
             ? affordable
             : [fits.reduce((a, b) => (b.price < a.price ? b : a))]
-          pick = pool[funded % Math.min(3, pool.length)]!
+          const window = pool.slice(0, Math.min(3, pool.length))
+          const candidate = window[funded % window.length]!
+          pick =
+            window.length > 1 && candidate.id === previousId
+              ? (window.find((item) => item.id !== previousId) ?? candidate)
+              : candidate
         }
         occurrence.pick = pick
+        previousId = pick.id
         planned += pick.price + profile.buffer
         funded++
       }

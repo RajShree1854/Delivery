@@ -176,7 +176,13 @@ test("DCR, state, PKCE, authenticated MCP over HTTP, 401 recovery and session is
   const response = await post("meals", body, jar)
   assert.equal(response.json().items.length, 1)
   assert.equal(response.json().items[0].price, 8250)
-  assert.deepEqual(calls, ["get_addresses", "search_restaurants", "get_restaurant_menu"])
+  assert.deepEqual(calls, [
+    "get_addresses",
+    "search_restaurants",
+    "search_restaurants",
+    "search_restaurants",
+    "get_restaurant_menu",
+  ])
   assert.equal((await post("swiggy/disconnect", {}, jar)).json().mode, "SIMULATED")
   assert.equal((await post("meals", body, jar)).statusCode, 401)
 })
@@ -278,4 +284,91 @@ test("cart is verified after coupons, limited, single-use and never automaticall
   await assert.rejects(use(order((await get()).quote!, "Dinner")))
   assert.equal(count, 2)
   assert(!(await use({ action: "clear", confirmed: true })).cart)
+})
+
+test("searchMeals deduplicates restaurants across queries, filters low ratings and caps menu fetches", async () => {
+  const basket = new Basket()
+  const queries: string[] = []
+  const menuIds: string[] = []
+  const makeRestaurant = (
+    id: string,
+    avgRating: number,
+    distanceKm = 2,
+    deliveryTimeMinutes = 25,
+  ) => ({
+    id,
+    name: "Rest " + id,
+    availabilityStatus: "OPEN",
+    avgRating,
+    distanceKm,
+    deliveryTimeMinutes,
+  })
+  const call: Call = async (name, args): Promise<Record<string, unknown>> => {
+    if (name === "search_restaurants") {
+      const q = String(args.query)
+      queries.push(q)
+      if (queries.length === 1) {
+        return {
+          restaurants: [
+            makeRestaurant("dup", 4.6),
+            makeRestaurant("low", 3.4),
+            makeRestaurant("r1", 4.5),
+            makeRestaurant("r2", 4.4),
+            makeRestaurant("r3", 4.3),
+          ],
+        }
+      }
+      if (queries.length === 2) {
+        return {
+          restaurants: [
+            makeRestaurant("dup", 4.6),
+            makeRestaurant("r4", 4.2),
+            makeRestaurant("r5", 4.1),
+            makeRestaurant("r6", 4.0),
+          ],
+        }
+      }
+      return {
+        restaurants: [
+          makeRestaurant("dup", 4.6),
+          makeRestaurant("r7", 3.9),
+          makeRestaurant("r8", 3.8),
+          makeRestaurant("r9", 3.7),
+          makeRestaurant("r10", 3.6),
+        ],
+      }
+    }
+    if (name === "get_restaurant_menu") {
+      const id = String(args.restaurantId)
+      menuIds.push(id)
+      return {
+        categories: [
+          {
+            items: [{ id: "m-" + id, name: "Thali " + id, price: 100, isVeg: true, inStock: 1 }],
+          },
+        ],
+      }
+    }
+    throw new Error("Unexpected tool")
+  }
+  const food = new SwiggyFood(call, basket)
+  const results = await food.searchMeals(
+    "addr",
+    {
+      diet: "Vegetarian",
+      pack: "Balanced",
+      dislikes: [],
+      target: 15000,
+      buffer: 1000,
+      favoriteDishes: [],
+      blocked: [],
+    },
+    50000,
+  )
+  assert.deepEqual(queries, ["veg meals", "thali", "combo"])
+  assert.equal(menuIds.length, 8)
+  assert.equal(new Set(menuIds).size, 8)
+  assert.equal(menuIds.filter((id) => id === "dup").length, 1)
+  assert.equal(menuIds.includes("low"), false)
+  assert.equal(results.length, 8)
 })
