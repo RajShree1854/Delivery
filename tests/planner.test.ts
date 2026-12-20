@@ -378,3 +378,93 @@ test("preferred price tiering, cap fallback, target 0 and pick variety work reli
   assert.notEqual(picks[0], picks[1])
   assert.notEqual(picks[1], picks[2])
 })
+
+test("non-meal filtering, target closeness ranking, 40% floor and cap goal work reliably", () => {
+  const prefs = {
+    ...data.profile,
+    diet: "No restriction" as const,
+    dislikes: [],
+    target: 20000,
+    buffer: 2000,
+  }
+  const pool: MealOption[] = [
+    { id: "water", name: "Mineral Water", restaurant: "Cafe", price: 2000, rating: 4.5 },
+    { id: "papad", name: "Papad", restaurant: "Cafe", price: 3000, rating: 4.5 },
+    { id: "raita", name: "Raita", restaurant: "Cafe", price: 5000, rating: 4.5 },
+    { id: "coke", name: "Coke Zero", restaurant: "Cafe", price: 6667, rating: 4.5 },
+    { id: "parantha", name: "Tawa Ajwain Parantha", restaurant: "Cafe", price: 6500, rating: 4.5 },
+    { id: "bowl", name: "Dal Makhani Rice Bowl", restaurant: "Cafe", price: 15000, rating: 4.2 },
+    { id: "thali", name: "Veg Thali", restaurant: "Cafe", price: 18000, rating: 4.2 },
+  ]
+  assert.deepEqual(
+    rank(pool, prefs, 50000, new Map()).map((m) => m.id),
+    ["thali", "bowl"],
+  )
+
+  const meal175: MealOption = {
+    id: "m175",
+    name: "Paneer Curry Bowl",
+    restaurant: "Cafe",
+    price: 17500,
+    rating: 4.2,
+  }
+  const meal70: MealOption = {
+    id: "m70",
+    name: "Simple Rice Bowl",
+    restaurant: "Cafe",
+    price: 7000,
+    rating: 4.2,
+  }
+  assert.deepEqual(
+    rank([meal70, meal175], prefs, 50000, new Map()).map((m) => m.id),
+    ["m175", "m70"],
+  )
+
+  const cheapOnly: MealOption = {
+    id: "cheap",
+    name: "Mini Rice Bowl",
+    restaurant: "Cafe",
+    price: 4000,
+    rating: 4.0,
+  }
+  assert.deepEqual(
+    rank([cheapOnly], prefs, 50000, new Map()).map((m) => m.id),
+    ["cheap"],
+  )
+
+  const capData: PlannerData = {
+    ...data,
+    profile: { ...prefs, dislikes: ["Lauki"], budget: 24000, prior: 0, buffer: 2000, target: 20000 },
+    menu: [
+      { day: "Saturday", meal: "Lunch", dishes: ["Lauki"], needs_review: false },
+      { day: "Sunday", meal: "Lunch", dishes: ["Lauki"], needs_review: false },
+    ],
+  }
+  const capNow = new Date("2026-12-26T02:00:00Z")
+  const nearCap: MealOption = {
+    id: "nearCap",
+    name: "Rajma Rice Bowl",
+    restaurant: "Cafe",
+    price: 9000,
+    rating: 4.0,
+  }
+  const nearTarget: MealOption = {
+    id: "nearTarget",
+    name: "Deluxe Veg Thali",
+    restaurant: "Cafe",
+    price: 18000,
+    rating: 4.8,
+  }
+  const capPlan = plan(capData, [nearTarget, nearCap], capNow)
+  assert.equal(capPlan.occasions[0]?.pick?.id, "nearCap")
+  assert.equal(capPlan.alternatives(capPlan.occasions[0])[0]?.id, "nearCap")
+
+  const saladCombo: MealOption = {
+    id: "saladCombo",
+    name: "Salad Bowl Combo",
+    restaurant: "Cafe",
+    price: 16000,
+    rating: 4.2,
+  }
+  assert.equal(eligible(saladCombo, prefs, 50000), true)
+})

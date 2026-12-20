@@ -71,7 +71,11 @@ const dairy = /\b(paneer|ghee|cream|malai|raita|milk|lassi|curd|yogh?urt|cheese|
 const dessert =
   /\b(cake|pastry|brownie|ice cream|icecream|gulab jamun|rasgulla|rasmalai|halwa|kheer|jalebi|dessert|sundae|mousse|cheesecake|donut|doughnut|cookie|cookies|sweet|mithai|kulfi)\b/
 const bread =
-  /^(roti|chapati|chapathi|phulka|naan|kulcha|paratha|parotta|parotha|bhakri|roomali|rumali|bhatura|poori|puri|pav)$/
+  /^(roti|chapati|chapathi|phulka|naan|kulcha|paratha|parantha|parontha|parotta|parotha|porotta|bhakri|roomali|rumali|bhatura|poori|puri|pav)$/
+const nonMeal =
+  /\b(cola|coke|pepsi|sprite|fanta|thums up|soda|water|juice|lemonade|shake|lassi|buttermilk|chaas|coffee|tea|raita|papad|papadum|salad|sauce|dip|chutney|pickle|achar|extra|cutlery|mayo|ketchup)\b/
+const mainDish =
+  /\b(thali|combo|meal|bowl|rice|biryani|pulao|curry|roll|wrap|burger|sandwich|dosa)\b/
 const breadModifier =
   /^(plain|tawa|tava|tandoori|butter|ghee|garlic|cheese|crispy|soft|atta|wheat|whole|multi|multigrain|missi|makki|bajra|jowar|lachha|laccha|malabar|kerala|flaky|layered|triangle|square|ajwain|jeera|desi|oil|extra|single|pc|pcs|piece|pieces|pack|of|set|\d+)$/
 const isBreadOnly = (name: string) => {
@@ -100,7 +104,8 @@ export function isPinned(item: MealOption, p: Preferences) {
 export function eligible(item: MealOption, p: Preferences, budget: number) {
   const name = clean(item.name)
   const restaurant = clean(item.restaurant)
-  if (dessert.test(name) || isBreadOnly(name)) return false
+  if (dessert.test(name) || isBreadOnly(name) || (nonMeal.test(name) && !mainDish.test(name)))
+    return false
   if (item.distance !== undefined && item.distance > 7) return false
   if (p.blocked.some((b) => clean(b) === restaurant)) return false
   if (p.diet !== "No restriction" && (item.veg !== true || meat.test(name))) return false
@@ -120,6 +125,7 @@ export function rank(
   budget: number,
   ratings: Map<string, number>,
   meal?: MessMeal["meal"],
+  goal = p.target,
 ) {
   const score = (item: MealOption) => {
     const total = item.price + p.buffer
@@ -127,6 +133,7 @@ export function rank(
     const light =
       (meal === "Breakfast" || meal === "Snacks") &&
       /\b(dosa|poha|sandwich|roll|idli|upma|paratha|toast)\b/.test(clean(item.name))
+    const priceScore = goal > 0 ? -(Math.abs(total - goal) / goal) * 60 : -total / 1000
     return (
       (isPinned(item, p) ? 10000 : 0) +
       (p.target > 0 && total <= p.target ? 5000 : 0) +
@@ -134,13 +141,17 @@ export function rank(
       (light ? 20 : 0) +
       (protein(item.name) && p.pack === "High-Protein" ? 100 : 0) +
       (item.rating ?? 3) * 10 -
-      (item.eta ?? 45) * (fast ? 3 : 0.2) -
-      total / 1000
+      (item.eta ?? 45) * (fast ? 3 : 0.2) +
+      priceScore
     )
   }
-  return options
-    .filter((item) => eligible(item, p, budget) && ratings.get(item.id) !== -1)
-    .sort((a, b) => score(b) - score(a) || a.price - b.price || a.id.localeCompare(b.id))
+  const base = options.filter((item) => eligible(item, p, budget) && ratings.get(item.id) !== -1)
+  const floored =
+    goal > 0
+      ? base.filter((item) => isPinned(item, p) || (item.price + p.buffer) * 100 >= goal * 40)
+      : base
+  const pool = floored.length ? floored : base
+  return pool.sort((a, b) => score(b) - score(a) || a.price - b.price || a.id.localeCompare(b.id))
 }
 
 export function conflict(row: MessMeal, p: Preferences, priorSkips: number) {
@@ -216,9 +227,6 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
   const { profile, menu } = data
   const { spent, remaining, done, skips, ratings } = account
   const clock = campusTime(now)
-  const byMeal = new Map(
-    meals.map((meal) => [meal, rank(options, profile, remaining, ratings, meal)]),
-  )
   const rows = new Map(
     menu
       .filter((row) => row.dishes.length && !row.needs_review)
@@ -246,6 +254,10 @@ export function plan(data: PlannerData, options: MealOption[], now: Date, accoun
   const open = occasions.length
   const cap = open ? Math.floor(remaining / open) : Infinity
   const limit = profile.target > 0 ? Math.min(profile.target, cap) : cap
+  const goal = Number.isFinite(limit) ? limit : profile.target
+  const byMeal = new Map(
+    meals.map((meal) => [meal, rank(options, profile, remaining, ratings, meal, goal)]),
+  )
   const start = Number(clock.date.slice(-2))
   for (const priority of [3, 2, 1]) {
     const weeks = Map.groupBy(
