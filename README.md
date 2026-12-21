@@ -148,9 +148,11 @@ POSTs need an allowed `Origin`. Send JSON except for photos. Money is in integer
 
 ### Future scope
 
-- Stop flagging the same Friday lunch after three or four straight weeks of **Stick with mess**. Recheck when the menu changes. Keep dietary warnings.
-- Check order status after a timeout before allowing another submission. Keep sample orders out of expired live sessions.
-- Persist shared menus and reward claims. Verify uploads before paying anyone.
+- **Swiggy checkout.** Add a checkbox that says “Count this order towards my monthly budget”. Tick it and MessSync will deduct the final bill, recalculate what you can spend on each remaining meal and update your recommendations for the rest of the month.
+- **One hostel, one delivery.** If 15 students order from two or three kitchens on the same street, one rider could pick up all 15 meals and meet everyone at the hostel gate. Nobody has to agree on dinner.
+- **One restaurant on quieter campuses.** Where restaurants are spread out, pick a local favourite for the night and negotiate a group discount. Everyone still gets to choose their own dish.
+- **Show how close you are to free delivery.** Give each restaurant a live count for your hostel. “8 of 10 orders in. Two more and delivery is free.”
+- **Keep solo orders open.** Show both totals, including delivery fees, side by side. If you'd rather order on your own, go ahead.
 
 ### Contributors
 
