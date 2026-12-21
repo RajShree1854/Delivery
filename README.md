@@ -1,40 +1,53 @@
 # MessSync
 
-A meal planner for hostel students who already pay for the mess. MessSync reads the weekly menu, identifies meals a student is likely to skip and suggests Swiggy alternatives within a monthly budget.
+You've paid for the mess. You've also seen Friday's lunch.
 
-[Workflow](#workflow) · [Business impact](#business-impact) · [System design](#system-design) · [Run locally](#run-locally) · [MCP configuration](#mcp-configuration) · [API endpoints](#api-endpoints) · [Future scope](#future-scope) · [Contributors](#contributors)
+MessSync checks your hostel menu for meals you're likely to skip and finds Swiggy alternatives you can afford through the end of the month.
 
-![MessSync demo showing Friday lunch, three alternatives and the monthly budget](docs/messsync-dashboard.png)
+[Run locally](#run-locally) · [System design](#system-design) · [MCP setup](#mcp-configuration) · [API](#api-endpoints)
 
-## Workflow
+<p align="center">
+  <img src="docs/messsync-dashboard.png" width="680" alt="Demo dashboard showing Friday lunch, three alternatives and the monthly budget">
+</p>
 
-Aarav has ₹2,150 left for the month. Friday's lunch includes lauki kofta, a dish he dislikes. Can he order lunch and still afford the meals he'd rather skip next week?
+### Workflow
 
-![MessSync checks the weekly menu against diet and dislikes, ranks alternatives by budget and preferences, then updates the plan. Eating at the mess leaves ₹2,150. Confirming a ₹127.53 order leaves ₹2,022.47.](docs/workflow.svg)
+Friday means lauki kofta. Aarav has ₹2,150 left, but he's already planned to spend ₹2,094. Can he afford a ₹115 lunch?
 
-1. **Set up a profile.** Choose a diet, list disliked dishes, save favourites and block restaurants. Set a monthly limit, preferred meal price and allowance for fees.
-2. **Add the timetable.** Use a shared hostel menu, enter meals manually or upload a photo. Gemini extracts the timetable and flags unclear entries for review.
-3. **Review likely skips.** A skip is a mess meal the student expects to miss. Each prediction explains the conflict and shows alternatives for that meal. Balanced, Exam Week and High-Protein adjust the ranking for price, speed and ingredients.
-4. **Choose what to eat.** Aarav's plan allocates ₹2,094 of his ₹2,150 balance, including ₹115 for Friday lunch. Choosing **Stick with mess** frees that ₹115 for other meals. If his final bill is ₹127.53, he has ₹2,022.47 left for the month.
-5. **Keep the plan current.** Students can count or ignore recent Swiggy orders made outside MessSync. Choosing the mess lowers the priority of future dislike-based flags for the same combination of dishes that month. Dietary conflicts keep their priority.
+Yes. It's in the ₹2,094. Counting it twice would be a bug.
 
-## Business impact
+<p align="center">
+  <img src="docs/workflow.svg" width="560" alt="Friday lunch is a likely skip. Eating at the mess frees up ₹115. A ₹127.53 order leaves ₹2,022.47 for the month.">
+</p>
 
-A hostel timetable gives Swiggy an early indication of when students may want to order. One resident can share a menu for the whole hostel, while each student sees a plan based on their own budget. The business question is whether this brings in additional orders at a cost Swiggy can sustain.
+- **Profile.** Set your diet, dislikes, favourites and blocked restaurants. Pick a monthly budget, a price per meal and a little extra for fees.
+- **Menu.** Use your hostel's shared copy, type it in or upload a photo. Gemini reads the photo. You check anything it flags.
+- **Skips.** A skip is a mess meal you'll probably pass on. Open one to see why it came up and compare alternatives. Use Balanced, Exam Week or High-Protein to rank meals by price, speed or ingredients.
+- **Stick with mess.** Eat there anyway and MessSync gives that combination of dishes less weight for the rest of the month. Dietary warnings stay on.
+- **Spending.** The final bill replaces the estimate. Ordered directly on Swiggy? Sync your orders and choose which ones count.
 
-| Question | Measure |
+### Business impact
+
+One upload can serve an entire hostel. The prototype simulates a ₹50 reward for the first menu each hostel shares every month. The question for Swiggy is how many students build a plan from that upload and come back next week.
+
+If Aarav would have ordered anyway, we get zero credit for that order.
+
+We'd start with a week of meal diaries to see how often we predict skips correctly. Then we'd randomly split volunteers from two hostels between MessSync and regular Swiggy for four weeks.
+
+| What we'd check | What we'd count |
 | --- | --- |
-| Does menu sharing reduce the cost of reaching students? | First plans created per shared menu and reward cost per new planner |
-| Do students keep using it? | Four-week retention and the share of students staying within budget |
-| Does Swiggy gain profitable orders? | Additional completed orders per student and contribution after delivery costs, discounts, rewards and image processing |
+| Reach | New plans per menu and reward cost per new user |
+| Student value | Four-week retention and the share who stay within budget |
+| Swiggy's return | Difference in total orders per student across groups and contribution after delivery, discounts, rewards and image processing |
 
-**Proposed pilot.** Start with a week of meal diaries to compare predicted skips with actual choices. Then randomly assign participating students across two hostels to MessSync or the regular Swiggy experience for four weeks. Compare all Swiggy orders per student across groups so an existing purchase moving into the planner doesn't count as growth. The prototype simulates a ₹50 reward for the first menu shared per hostel each month.
+### System design
 
-## System design
+Gemini reads the menu. [TypeScript does the maths](shared/planner.ts). The planner runs in the browser, prioritises dietary conflicts and dislikes, spreads spending across weeks and shows which meals the budget won't cover.
 
-The React client runs the [planner](shared/planner.ts) locally. It spreads the available budget across the remaining weeks, prioritises dietary conflicts and dislikes, and shows meals it cannot cover. Gemini handles photo transcription. The ranking and budget calculations use deterministic rules.
+Profiles, menus and spending history live in local storage. [Fastify](server/app.ts) keeps sessions, carts, shared menus and reward claims in memory. Restart the server and those are gone.
 
-### UML sequence diagram
+<details>
+<summary>UML sequence diagram</summary>
 
 ```mermaid
 sequenceDiagram
@@ -63,26 +76,26 @@ sequenceDiagram
     UI-->>Student: Show likely skips and meal costs
 ```
 
-The browser stores the profile, timetable and spending history in local storage. The [Fastify server](server/app.ts) keeps OAuth sessions, carts, campus menus and reward claims in memory. A restart clears that server state.
+</details>
 
-## Run locally
+### Run locally
 
-Use Node.js 24 or newer and npm.
+Node.js 24+ and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). **Simulated mode** includes a sample timetable, meals, purchase confirmation and order history. It requires no credentials. Try **Stick with mess**, then **Undo** to see how one decision changes the plan.
+Open [localhost:3000](http://localhost:3000). The simulated menu, checkout and order history work without credentials. Try **Stick with mess**, then **Undo**.
 
-For optional photo extraction, copy [`.env.example`](.env.example) to `.env`, set `GEMINI_API_KEY` and choose a `GEMINI_MODEL` available to your account that accepts images and returns structured output.
+For photo uploads, copy [`.env.example`](.env.example) to `.env`. Set `GEMINI_API_KEY` and choose a `GEMINI_MODEL` that supports images and structured output.
 
-Run `npm test` for unit and integration tests, `npm run build` for type checking and production builds, and `npm run test:browser` for Playwright tests in Chrome.
+`npm test` runs the unit and integration tests. `npm run build` type-checks and builds. `npm run test:browser` runs Playwright in Chrome.
 
-## MCP configuration
+### MCP configuration
 
-MessSync runs its own [Model Context Protocol client](server/mcp.ts) on the server. It registers an OAuth client dynamically when the student selects **Connect Swiggy**.
+**Connect Swiggy** registers an OAuth client through the [server's MCP client](server/mcp.ts). Sign in and choose a saved address. Tokens stay on the server.
 
 | Setting | Value |
 | --- | --- |
@@ -91,7 +104,7 @@ MessSync runs its own [Model Context Protocol client](server/mcp.ts) on the serv
 | Local origin | `APP_ORIGIN=http://localhost:3000` and `PORT=3000` by default |
 | Callback | `{APP_ORIGIN}/api/swiggy/callback` |
 
-For a deployed instance, set `APP_ORIGIN` to the exact HTTPS origin without a trailing slash. After authorization, select a saved address to enable nearby discovery. Access and refresh tokens stay on the server.
+In deployment, set `APP_ORIGIN` to the exact HTTPS origin without a trailing slash.
 
 <details>
 <summary>Swiggy tools used by MessSync</summary>
@@ -106,11 +119,14 @@ For a deployed instance, set `APP_ORIGIN` to the exact HTTPS origin without a tr
 
 </details>
 
-> **Use simulated checkout for demos.** Live checkout can place a real cash-on-delivery order. A mocked timeout triggered a second submission attempt. An expired session can also return sample orders during sync.
+> **Keep demos in simulated mode.** Live checkout places real cash-on-delivery orders. A mocked timeout caused a second submission attempt. An expired session can also return sample orders during sync.
 
-## API endpoints
+### API endpoints
 
-All routes use the `/api` prefix shown below. POST requests require an allowed `Origin` header. Send JSON except for photo uploads. Monetary values are integer paise. See the [request schemas](shared/model.ts) and [route handlers](server/app.ts).
+POSTs need an allowed `Origin`. Send JSON except for photos. Money is in integer paise. [Schemas](shared/model.ts) · [Handlers](server/app.ts)
+
+<details>
+<summary>All 13 routes</summary>
 
 | Method | Path | Input and result |
 | --- | --- | --- |
@@ -128,12 +144,14 @@ All routes use the `/api` prefix shown below. POST requests require an allowed `
 | GET | `/api/campus/menu` | Looks up a shared menu by `college` and `hostel` query parameters |
 | POST | `/api/campus/menu` | Accepts `college`, `hostel`, `menu` and `uploadedBy`. Returns the menu and any simulated reward |
 
-## Future scope
+</details>
 
-- **Weekly habits.** After three or four consecutive Fridays eating the same mess lunch, stop flagging that lunch until the menu changes. Keep dietary warnings active.
-- **Reliable checkout.** Prevent duplicate submissions after timeouts, reconcile uncertain orders and keep sample data out of expired live sessions.
-- **Campus rollout.** Persist shared menus and reward claims across restarts. Verify hostel contributions before issuing real rewards.
+### Future scope
 
-## Contributors
+- Stop flagging the same Friday lunch after three or four straight weeks of **Stick with mess**. Recheck when the menu changes. Keep dietary warnings.
+- Check order status after a timeout before allowing another submission. Keep sample orders out of expired live sessions.
+- Persist shared menus and reward claims. Verify uploads before paying anyone.
+
+### Contributors
 
 [Raj](https://github.com/RajShree1854) · [Ansh Gupta](https://github.com/Ansh-Gupta06) · [Shashwat Kumar](https://github.com/shashwatkumar-alt)
