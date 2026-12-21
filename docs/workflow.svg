@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1508" viewBox="0 0 1120 1508" role="img" aria-labelledby="title desc">
+  <title id="title">MessSync meal planning workflow</title>
+  <desc id="desc">The weekly menu, diet and dislikes identify likely skips. Budget and preferences guide recommendations. Friday lunch is a likely skip. Choose to stick with mess or confirm an order, then recalculate the month.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="16" markerHeight="16" refX="8" refY="8" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1.5 8 8 1 14.5" stroke="#8b8b8b" stroke-width="2" fill="none"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="1508" fill="#181818"/>
+  <g fill="#00284d" stroke="#2e3033" stroke-width="1.7">
+    <rect x="16" y="16" width="389.4" height="120" rx="32"/>
+    <rect x="485.5" y="16" width="352.3" height="120" rx="32"/>
+    <rect x="82" y="220" width="386.2" height="120" rx="32"/>
+    <rect x="548.2" y="216" width="434.8" height="132" rx="32"/>
+    <rect x="94.5" y="428" width="542" height="120" rx="32"/>
+    <rect x="216" y="628" width="299" height="120" rx="32" stroke="#1a3e5f" stroke-dasharray="4 4" fill="#000e1a"/>
+    <rect x="585.5" y="960" width="518.5" height="120" rx="32"/>
+    <rect x="62.3" y="1160" width="506.6" height="120" rx="32"/>
+    <rect x="649" y="1160" width="391.5" height="120" rx="32"/>
+    <rect x="157.7" y="1360" width="474" height="132" rx="32"/>
+  </g>
+  <g fill="none" stroke="#8b8b8b" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)">
+    <path d="M210.7 136V208"/>
+    <path d="M661.7 136V162Q661.7 176 648 176H353Q339.5 176 339.5 190V208"/>
+    <path d="M275.1 340V412"/>
+    <path d="M765.6 348V374Q765.6 388 752 388H466Q455.6 388 455.6 399V416"/>
+    <path d="M365.5 548V612"/>
+    <path d="M315.7 748V1144"/>
+    <path d="M415.3 748V774Q415.3 788 429 788H831Q844.7 788 844.7 802V944"/>
+    <path d="M844.7 1080V1144"/>
+    <path d="M315.7 1280V1344"/>
+    <path d="M844.7 1280V1306Q844.7 1320 831 1320H483Q473.7 1320 473.7 1330V1348"/>
+  </g>
+  <g fill="#000e1a" stroke="#1a3e5f" stroke-width="2">
+    <rect x="201.5" y="828" width="227" height="52" rx="26"/>
+    <rect x="772.8" y="828" width="144" height="52" rx="26"/>
+  </g>
+  <g fill="#99ceff" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="600">
+    <text x="210.7" y="85" textLength="244" lengthAdjust="spacingAndGlyphs">Weekly mess menu</text>
+    <text x="661.7" y="85" textLength="210" lengthAdjust="spacingAndGlyphs">Diet and dislikes</text>
+    <text x="275.1" y="289" textLength="242" lengthAdjust="spacingAndGlyphs">Identify likely skips</text>
+    <text x="765.6" y="276" textLength="291" lengthAdjust="spacingAndGlyphs">Remaining budget and</text>
+    <text x="765.6" y="307" textLength="148" lengthAdjust="spacingAndGlyphs">preferences</text>
+    <text x="365.5" y="497" textLength="398" lengthAdjust="spacingAndGlyphs">Rank alternatives for each meal</text>
+    <text x="365.5" y="680" textLength="155" lengthAdjust="spacingAndGlyphs">Friday lunch</text>
+    <text x="365.5" y="715" font-size="21" font-weight="400">Flagged as a likely skip</text>
+    <g font-size="26">
+      <text x="315" y="865" textLength="178" lengthAdjust="spacingAndGlyphs">Stick with mess</text>
+      <text x="844.8" y="865" textLength="97" lengthAdjust="spacingAndGlyphs">Order in</text>
+    </g>
+    <text x="844.8" y="1029" textLength="375" lengthAdjust="spacingAndGlyphs">Review cart and confirm total</text>
+    <text x="315.6" y="1229" textLength="363" lengthAdjust="spacingAndGlyphs">Release the planned amount</text>
+    <text x="844.8" y="1229" textLength="248" lengthAdjust="spacingAndGlyphs">Record the final bill</text>
+    <text x="394.7" y="1420" textLength="331" lengthAdjust="spacingAndGlyphs">Recalculate the rest of the</text>
+    <text x="394.7" y="1451" textLength="85" lengthAdjust="spacingAndGlyphs">month</text>
+  </g>
+</svg>
