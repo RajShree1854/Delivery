@@ -1,109 +1,76 @@
 # MessSync
 
-**Which mess meals would you skip this month, and what can you afford to order instead?**
+**A meal planner for hostel students who already pay for the mess and have a limited budget for ordering in.**
 
-A campus meal planner built for [Swiggy Food for Thought 2.0](https://www.foodforthoughtchallenge.in/). MessSync turns a hostel's weekly menu, a student's preferences and a monthly food budget into a plan for the days they would rather order in.
+Every Friday, Aarav sees lauki kofta on the lunch menu. He usually orders something else. This week, he also wants to save enough for Saturday breakfast and dinner.
 
-[Try the demo](#run-locally) · [Explore the features](#what-students-can-do) · [Swiggy integration](#where-swiggy-fits) · [Campus pilot](#how-wed-test-it-on-campus)
+Swiggy can show him what ₹150 buys nearby. MessSync helps him answer the question that comes first. **If I order today, which meals can I still afford to skip this month?**
 
-## Friday lunch is lauki kofta. What about the rest of the month?
+![MessSync shows why Aarav might skip Friday lunch, three nearby alternatives and how his ₹2,150 balance is allocated](docs/messsync-dashboard.png)
 
-Aarav has ₹2,500 for food outside the mess. He's already spent ₹350. He dislikes today's lunch, but he also knows he'll want to skip breakfast tomorrow. How much of the remaining ₹2,150 can he spend today?
+*Illustrative student profile and simulated food listings.*
 
-MessSync looks ahead. In this example, it sets aside **₹2,094** for likely skips through month-end, leaving **₹56** unallocated. Today's ₹115 lunch is already in that plan. If Aarav eats at the mess or spends more than expected, the next set of recommendations changes.
+## How MessSync plans around the mess
 
-![MessSync dashboard showing Aarav's Friday lunch, three alternatives, upcoming skips and the breakdown of his ₹2,150 balance](docs/messsync-dashboard.png)
+### One hostel menu, a different plan for every student
 
-*Simulated example. Planned amounts are estimates including a fee buffer. They do not reserve money or schedule orders.*
+Students can use a timetable shared by their hostel, enter it manually or upload a photo for Gemini to read. They review unclear entries before planning. One student can share the weekly menu with the whole hostel, while everyone keeps their own preferences.
 
-## What students can do
+Aarav sets his location, dietary preferences, disliked dishes, favourite restaurant–dish pairs and restaurants to avoid. His roommate can use the same menu and get a completely different plan.
 
-| Student decision | How MessSync helps |
+### A monthly budget that looks ahead
+
+Aarav sets a **₹2,500 monthly budget**, a preferred meal price of ₹150 and a ₹20 buffer for fees. He has already spent ₹350. Here's how the dashboard above accounts for the rest.
+
+| Where the money goes | Amount |
+| --- | ---: |
+| Remaining after prior spending | ₹2,150 |
+| Estimated cost of planned alternatives, including Friday lunch | ₹2,094 |
+| Left unallocated | **₹56** |
+
+The planner gives priority to meals Aarav is most likely to skip and spreads the budget across the remaining weeks. If it can't cover every meal, he can see which ones are uncovered. An estimate never reserves money or places an order.
+
+### What counts as a skip?
+
+A **likely skip** is a mess meal the student may choose to miss. MessSync flags it in advance when the menu conflicts with a dietary preference or includes a disliked dish. Each flag explains why it appeared.
+
+Open **Friday lunch** and the recommendations are right there, alongside the mess menu. In Aarav's example, he can compare an Idli Sambar Meal at ₹115, a Boiled Egg Rice Bowl at ₹119 and a Rava Dosa at ₹125. Each estimate includes his ₹20 fee buffer.
+
+MessSync filters out unsuitable and unaffordable options, then ranks the rest by price, delivery time, ratings and personal feedback. A discounted favourite can move to the top. Students can switch between **Balanced**, **Exam Week** for faster delivery and **High-Protein** for dishes with ingredients such as paneer, dal or eggs.
+
+### Two choices, one updated plan
+
+| Aarav's choice | What changes |
 | --- | --- |
-| How do I get my timetable in? | Enter up to 28 weekly meal slots, sync a hostel menu or upload a JPG or PNG for Gemini to read. Review uncertain entries before saving. |
-| Which meals might I skip? | See upcoming conflicts with dietary preferences and disliked dishes, the reason for each flag and an in-app reminder preview. Choosing **Stick with mess** can lower the priority of similar future conflicts. |
-| Can I afford an alternative? | Set a monthly limit, prior spending, preferred meal price and fee buffer. **Meal plan** shows which meals fit and which remain uncovered. |
-| What should I order? | Switch between **Balanced**, **Exam Week** for faster options and **High-Protein** for protein-rich dish names. Rate meals, block restaurants and prioritise discounted favourites. |
-| What if I ordered elsewhere? | Review recent Swiggy orders, choose which ones count and see how the remaining plan changes. **Spending** shows recorded purchases and supports undo for simulated purchases. |
-| Can my hostel reuse the menu? | Share a reviewed timetable with a college and hostel. The first upload for that hostel each month earns a simulated ₹50 reward. No wallet credit is issued. |
+| **Order an alternative** | He reviews the cart and confirms the final total. If he counts a ₹127.53 order against his budget, his balance becomes **₹2,022.47**. MessSync recalculates the remaining plan. |
+| **Stick with mess** | Friday lunch leaves the list. His balance stays at **₹2,150** and the ₹115 estimate becomes available for other meals. |
 
-### How the planner makes trade-offs
+Students can also sync recent Swiggy orders and decide which ones count. A dinner ordered outside MessSync can change what the planner recommends next week.
 
-[The planner](shared/planner.ts) repeats the weekly timetable through the end of the current month in Indian Standard Time. It excludes past, unreviewed and already recorded meals. It handles higher-priority conflicts first and spreads allocations across weeks so early meals don't consume the whole budget.
+### When a dislike stops predicting a skip
 
-Recommendations use the available balance, meal price, fee buffer, ratings, delivery time and preferences. The planner calculates in paise and recomputes after each decision. **Gemini reads the timetable. The ranking and budget calculations use explicit rules** that can be tested with the same inputs.
+Aarav dislikes lauki kofta, but he might still eat Friday lunch because he likes the dal served with it. His choices tell us something his profile alone can't.
 
-## Where Swiggy fits
+**Today**, choosing **Stick with mess** lowers the priority of future dislike-based flags for the same combination of dishes that month. Dietary conflicts keep their priority.
 
-The mess timetable tells us *when* a student may need an alternative. Swiggy can supply *what's available nearby*, the actual checkout price and recent spending. Together, these could help students plan repeat purchases while staying within a limit they chose.
+**The next step** is to recognise a weekly habit. If Aarav eats the same Friday lunch for three or four consecutive weeks, MessSync would stop flagging that particular lunch. His dislike would still apply to other meals, and a change to Friday's menu would give the planner a reason to reassess.
 
-The [Swiggy Food MCP integration](server/mcp.ts) uses the Model Context Protocol to connect the planner to Swiggy through the server.
+## Why this makes business sense for Swiggy
 
-| Stage | Implemented capabilities |
-| --- | --- |
-| Connect | [OAuth with PKCE](server/auth.ts), token refresh and saved address selection via `get_addresses` |
-| Discover | [Restaurant and menu search](server/swiggy.ts) via `search_restaurants`, `get_restaurant_menu` and `search_menu` |
-| Review | [Cart and coupons](server/checkout.ts) via `get_food_cart`, `update_food_cart`, `flush_food_cart`, `fetch_food_coupons` and `apply_food_coupon` |
-| Confirm | `place_food_order` for an explicitly confirmed, immediate cash-on-delivery order with a ₹1,000 cart limit |
-| Replan | [Order history](server/orders.ts) via `get_food_orders` and `get_food_order_details` |
+The hostel timetable gives Swiggy an early signal of a recurring ordering occasion. A student who opens the app at 1 pm has already decided to look for lunch. A student reviewing Sunday's timetable is still deciding **which lunches are worth spending on**.
 
-> **Use Simulated mode for the walkthrough.** Live checkout can place a real order. A mocked timeout reproduced a second order attempt after one confirmation. Live checkout needs a retry fix and end-to-end verification before use. An expired session can also return sample orders during sync.
+Swiggy can connect that decision to nearby restaurants, current prices, coupons, checkout and recent order history through its Food MCP integration. Three business opportunities follow.
 
-## Run locally
+| Opportunity | How it could work | What to measure |
+| --- | --- | --- |
+| Reach a hostel through one shared menu | One upload saves other residents the effort of entering 28 meal slots. A proposed ₹50 first-uploader reward is simulated in the prototype. | Students who create a plan per shared menu and incentive cost per activated student |
+| Earn repeat use within a student's budget | Students return to check the next likely skip, compare affordable options or adjust after an unexpected order. | Four-week retention, completed orders per student and the share staying within budget |
+| Improve restaurant discovery | Show nearby restaurants when a specific meal fits the student's preferences and remaining allowance. | First orders from newly discovered restaurants and repeat orders from those restaurants |
 
-Use **Node.js 24 or newer** and npm. From the directory containing `package.json`, run the following commands.
+### Would Swiggy gain orders or just move them?
 
-```sh
-npm ci
-npm run dev
-```
+That's the central question for a campus pilot. Start with a week of meal diaries to compare predicted skips with actual choices. Then run a four-week pilot across two hostels, randomly offering participating students either MessSync or the usual Swiggy discovery experience.
 
-Open [localhost:3000](http://localhost:3000). The sample menu, meal recommendations, simulated checkout and sample order history work without a Swiggy account or API key.
+Compare **all completed Swiggy orders per student** across both groups, including orders placed outside the planner. Measure incremental contribution after delivery costs, discounts, menu rewards and image processing. Track budget adherence and how often students dismiss suggested skips alongside order growth.
 
-### Two-minute walkthrough
-
-1. Open **Overview** and confirm the **Simulated** badge. Find the next likely skip and the reason behind it.
-2. Open **Meal plan** to see the rest of the month. Return to **Overview** and switch from **Balanced** to **Exam Week** to compare recommendations.
-3. Open a suggested meal, enter **₹127.53** as the final simulated total, keep budget tracking enabled, confirm and select **Simulate purchase**. With the default profile, the balance drops from ₹2,150 to **₹2,022.47**.
-4. Open **Spending** and choose **Undo last change**. The balance returns to ₹2,150.
-5. Return to **Overview**, select **Sync Swiggy orders** and choose **Count it** on the ₹400 sample order. Inspect the revised balance of **₹1,750** and the updated meal plan.
-
-Picks depend on the date and time. If there are no upcoming conflicts, use **Mess menu** to add a disliked dish to a remaining meal this month and select **Save & plan**. To start over, choose **Preferences → Reset demo**.
-
-### Optional configuration
-
-Copy [`.env.example`](.env.example) to `.env` for local overrides. Keep secrets on the server.
-
-| Variable | Purpose |
-| --- | --- |
-| `PORT` | Local port, default `3000` |
-| `APP_ORIGIN` | Exact app origin for request checks and the Swiggy callback at `/api/swiggy/callback`. Defaults to the local origin during development. |
-| `GEMINI_API_KEY` | Enables [photo extraction](server/vision.ts). The server resizes the image, removes metadata and sends it to Gemini with storage disabled. |
-| `GEMINI_MODEL` | Set a model available to your key that supports image input and structured output. The example and server fallback currently differ. |
-
-### Development and tests
-
-| Command | Purpose |
-| --- | --- |
-| `npm test` | Exercise planning, money calculations, mocked Swiggy flows and menu extraction |
-| `npm run typecheck` | Check TypeScript across the project |
-| `npm run build` | Compile the Fastify server and build the React app with Vite |
-| `npm start` | Serve the production build locally |
-| `npm run test:browser` | Build and run Playwright flows in Chrome, including mobile widths |
-
-The [React client](client/) stores the personal plan in browser local storage. The [Fastify server](server/) keeps sessions, carts, shared menus and reward claims in memory. A restart clears that server state. The [shared schemas](shared/model.ts) validate data across both layers.
-
-## How we'd test it on campus
-
-**Hypothesis.** Students can anticipate enough mess skips from the weekly menu to make advance budgeting useful. The key question is whether the plan still helps after an unexpected purchase.
-
-1. **Validate the need.** Ask residents of two hostels to mark likely skips on the next week's menu. Compare those predictions with a seven-day meal diary and interview students about mismatches. Use the findings to adjust which conflicts trigger a suggestion.
-2. **Test the experience.** Run a four-week opt-in pilot. Compare students using the planner with a group using ordinary food discovery. Track how often students stay within their chosen budget, how often flagged meals match actual skips and how many students return in week four.
-3. **Measure Swiggy's opportunity.** Compare completed orders per eligible student across groups, including orders outside MessSync. This helps distinguish additional orders from existing purchases moving into the planner. Estimate contribution after delivery costs, discounts and rewards.
-4. **Decide whether to expand.** Expand only if students maintain budget control and incremental contribution is positive. Before a live pilot, add durable storage, verify hostel contributions, isolate simulated data and prevent repeat order submissions. Budget separately for image processing, incentives and campus support.
-
-These are proposed experiments and success measures. The demo data does not represent campus research or measured business impact.
-
----
-
-[Competition brief and submission terms](https://www.foodforthoughtchallenge.in/) · Public sharing of submitted materials requires prior approval from Swiggy.
+The case for expanding is strongest if Swiggy earns additional contribution while students stay within budget. Sometimes the most useful recommendation is to eat at the mess today and keep enough for a meal they genuinely want tomorrow.
